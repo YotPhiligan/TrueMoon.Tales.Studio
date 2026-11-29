@@ -3,6 +3,9 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
 using TrueMoon.Dependencies;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Backend.Export;
@@ -56,7 +59,7 @@ public sealed class BackendScenarioRasterTests
             await app.StartAsync(deadline.Token);
             var model = app.Services.Resolve<SceneViewModel>()!;
             var backend = app.Services.Resolve<BackendConnection>()!;
-            using var host = new RasterWindow<SceneView>(app.Services.Resolve<IFactory<SceneView>>()!.Create()!,
+            using var host = new RasterWindow<SceneView>(Assert.IsType<SceneView>(app.Services.Resolve<IFactory<ISceneView>>()!.Create()!),
                 "scenario-library", 1280, 900);
             host.PumpUntil(() => model.ProjectReady, TimeSpan.FromSeconds(15));
             Click(host, "Сценарий и материалы");

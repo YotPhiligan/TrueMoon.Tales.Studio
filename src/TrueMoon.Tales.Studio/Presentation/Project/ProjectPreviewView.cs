@@ -1,6 +1,11 @@
 using TrueMoon.Alloy.Hosting;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Styling;
+using TrueMoon.Argentis.Views;
+using TrueMoon.Argentis.Windows;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Configuration;
 using TrueMoon.Tales.Studio.Presentation.Projects;
@@ -10,9 +15,15 @@ namespace TrueMoon.Tales.Studio.Presentation.Project;
 internal sealed record ProjectFormatUpgrade(string Location,
     Func<OpenedBackendProject, CancellationToken, Task<ProjectEntry>>? Apply, Action<ProjectEntry> OpenEditor);
 
-internal sealed class ProjectPreviewView : View<ProjectViewModel>, IUiFrameParticipant, IUiInputObserver
+internal interface IProjectPreviewView : IView<IProjectViewModel>
 {
-    private readonly ProjectViewModel _model;
+    bool CanLeave { get; }
+    Task<bool> WaitForUpgradeOnShutdownAsync(WindowCloseReason reason);
+}
+
+internal sealed class ProjectPreviewView : View<IProjectViewModel>, IProjectPreviewView, IUiFrameParticipant, IUiInputObserver
+{
+    private readonly IProjectViewModel _model;
     private readonly ProjectFormatUpgrade? _upgrade;
     private readonly CancellationTokenSource _closing = new();
     private readonly Text _name = new("Открытие проекта…"), _revision = new(), _summary = new(), _status = new();
@@ -20,7 +31,7 @@ internal sealed class ProjectPreviewView : View<ProjectViewModel>, IUiFrameParti
     private readonly Text _upgradeStatus = new() { IsVisible = false };
     private readonly Button _reload;
     private readonly VStack _confirmation;
-    private readonly VStack _segments = VStack.Create();
+    private readonly VStack _segments = new VStack();
     private OpenedBackendProject? _confirmedSnapshot;
     private Task<ProjectEntry>? _upgrading;
     private bool _focusCancel, _upgraded;
@@ -29,16 +40,15 @@ internal sealed class ProjectPreviewView : View<ProjectViewModel>, IUiFrameParti
     internal Text RevisionText => _revision;
     internal Text StatusText => _status;
     internal Button ReloadButton => _reload;
-    internal Button UpgradeButton { get; } = Button.Simple("Обновить формат и открыть редактор");
-    internal Button ConfirmUpgradeButton { get; } = Button.Simple("Обновить формат");
-    internal Button CancelUpgradeButton { get; } = Button.Simple("Отмена");
+    internal Button UpgradeButton { get; } = new Button("Обновить формат и открыть редактор");
+    internal Button ConfirmUpgradeButton { get; } = new Button("Обновить формат");
+    internal Button CancelUpgradeButton { get; } = new Button("Отмена");
     internal string UpgradePath => _upgradePath.Value;
     internal string UpgradeDetails => _upgradeDetails.Value;
     internal string UpgradeStatus => _upgradeStatus.Value;
-    internal bool CanLeave => _upgrading is null;
+    public bool CanLeave => _upgrading is null;
 
-    internal ProjectPreviewView(ProjectViewModel model, IViewStyle<ProjectPreviewView> style, ProjectFormatUpgrade? upgrade = null,
-        Action? returnToProjects = null)
+    internal ProjectPreviewView(IProjectViewModel model, ProjectFormatUpgrade? upgrade, Action? returnToProjects)
     {
         _model = model;
         _upgrade = upgrade;
@@ -50,15 +60,15 @@ internal sealed class ProjectPreviewView : View<ProjectViewModel>, IUiFrameParti
         CancelUpgradeButton.Click += CancelUpgrade;
         ConfirmUpgradeButton.Tone = ControlTone.Accent;
         _upgradePath = new Text(upgrade?.Location ?? "") { FontSize = 13, AccessibleName = upgrade?.Location ?? "" };
-        _confirmation = VStack.Create().Configure(stack => stack.Spacing = 8).WithChildren(_upgradePath, _upgradeDetails,
-            HStack.Create().Configure(stack => stack.Spacing = 8).WithChildren(ConfirmUpgradeButton, CancelUpgradeButton));
-        var fields = VStack.Create().Configure(stack => stack.Spacing = 16).WithChildren(_name, _revision, _summary);
+        _confirmation = new VStack().Configure(stack => stack.Spacing = 8).WithChildren(_upgradePath, _upgradeDetails,
+            new HStack().Configure(stack => stack.Spacing = 8).WithChildren(ConfirmUpgradeButton, CancelUpgradeButton));
+        var fields = new VStack().Configure(stack => stack.Spacing = 16).WithChildren(_name, _revision, _summary);
         if (upgrade is not null) fields.WithChildren(UpgradeButton, _confirmation, _upgradeStatus);
         fields.WithChildren(_reload);
-        if (returnToProjects is not null) fields.WithChildren(Button.Simple("К проектам").OnClick(returnToProjects));
-        fields.WithChildren(Text.Plain("Сценарные сегменты"), ScrollViewer.Create().Content(_segments), _status);
-        Content(model, _ => Border.Create().Configure(border => border.Padding = new Thickness(24)).Content(fields));
-        this.WithViewStyle(style);
+        if (returnToProjects is not null) fields.WithChildren(new Button("К проектам").OnClick(returnToProjects));
+        fields.WithChildren(new Text("Сценарные сегменты"), new ScrollViewer().Content(_segments), _status);
+        var layout = OwnDraft(new Border().Configure(border => border.Padding = new Thickness(24)).Content(fields));
+        Content(model, ui => ui.Adopt(layout).Element);
         model.Reload();
         Refresh();
     }
@@ -132,7 +142,7 @@ internal sealed class ProjectPreviewView : View<ProjectViewModel>, IUiFrameParti
         UpdateUpgradeControls();
     }
 
-    internal async Task<bool> WaitForUpgradeOnShutdownAsync(WindowCloseReason reason)
+    public async Task<bool> WaitForUpgradeOnShutdownAsync(WindowCloseReason reason)
     {
         if (_upgrading is not { } pending) return true;
         if (reason != WindowCloseReason.Shutdown) return false;
@@ -172,7 +182,7 @@ internal sealed class ProjectPreviewView : View<ProjectViewModel>, IUiFrameParti
             $"окон: {project.Montage.Windows.Length} · клипов: {project.Montage.Clips.Length}";
         foreach (var item in _segments.Items.ToArray()) { _segments.Items.Remove(item); item.Dispose(); }
         foreach (var segment in project.Segments)
-            _segments.Items.Add(Text.Plain($"{segment.Name} · действий: {segment.Actions.Length}"));
+            _segments.Items.Add(new Text($"{segment.Name} · действий: {segment.Actions.Length}"));
     }
 
     public override void Dispose()
@@ -193,11 +203,11 @@ internal sealed class ProjectPreviewView : View<ProjectViewModel>, IUiFrameParti
     }
 }
 
-internal sealed class ProjectWindowFactory(ProjectViewModel model, IViewStyle<ProjectPreviewView> style, ProjectFormatUpgrade? upgrade,
-    Action? returnToProjects) : IFactory<ProjectPreviewView>
+internal sealed class ProjectWindowFactory(IProjectViewModel model, IViewStyle<ProjectPreviewView> style, ProjectFormatUpgrade? upgrade,
+    Action? returnToProjects) : IFactory<IProjectPreviewView>
 {
-    public ProjectPreviewView Create() => new(model, style, upgrade, returnToProjects);
-    public ProjectPreviewView Create<TData>(TData? data = default) => data is null ? Create() : throw new ArgumentException("Window arguments are unsupported.");
+    public IProjectPreviewView Create() => ViewCreation.Prepare(new ProjectPreviewView(model, upgrade, returnToProjects), style);
+    public IProjectPreviewView Create<TData>(TData? data = default) => data is null ? Create() : throw new ArgumentException("Window arguments are unsupported.");
 }
 
 internal static class ProjectPresentation
@@ -206,17 +216,17 @@ internal static class ProjectPresentation
         Action<string?>? initialOpen = null, bool nativeWindow = true, StudioUiPreferences? preferences = null,
         ProjectFormatUpgrade? upgrade = null, Action? returnToProjects = null)
     {
-        context.Services(r => r.Singleton<ProjectViewModel>(resolver => new(resolver.Resolve<IBackendProjectReader>()!,
+        context.Services(r => r.Singleton<IProjectViewModel>(resolver => new ProjectViewModel(resolver.Resolve<IBackendProjectReader>()!,
                 resolver.Resolve<BackendOptions>()!.InitialFingerprint, initialOpen))
             .Singleton<IViewStyle<ProjectPreviewView>, ProjectWindowStyle>()
-            .Singleton<IFactory<ProjectPreviewView>>(resolver => new ProjectWindowFactory(resolver.Resolve<ProjectViewModel>()!,
+            .ViewFactory<IProjectPreviewView>(resolver => new ProjectWindowFactory(resolver.Resolve<IProjectViewModel>()!,
                 resolver.Resolve<IViewStyle<ProjectPreviewView>>()!, upgrade, returnToProjects)));
         if (!nativeWindow) return context;
         return context.UsePresentation(resolver =>
         {
-            var preview = resolver.Resolve<IFactory<ProjectPreviewView>>()!.Create()!;
+            var preview = resolver.Resolve<IFactory<IProjectPreviewView>>()!.Create()!;
             var window = new Window { Title = "TrueMoon · Tales Studio", ClientSize = new(1000, 720) };
-            window.SetContent(preview);
+            window.SetContent((View)preview);
             window.Closing += preview.WaitForUpgradeOnShutdownAsync;
             preferences?.Attach(window, StudioUiWindow.Viewer);
             return window;

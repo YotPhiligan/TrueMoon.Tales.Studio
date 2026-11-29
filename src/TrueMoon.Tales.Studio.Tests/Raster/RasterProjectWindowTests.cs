@@ -23,7 +23,7 @@ public sealed class RasterProjectWindowTests
         var reader = new Reader();
         using var app = App.Builder(_ => { }).Setup(context => context.UseProjectBackend(files.Options, false).UseProjectWindow()
             .Services(r => r.Singleton<IBackendProjectReader>(_ => reader))).Build();
-        var view = app.Services.Resolve<IFactory<ProjectPreviewView>>()!.Create()!;
+        var view = Assert.IsType<ProjectPreviewView>(app.Services.Resolve<IFactory<IProjectPreviewView>>()!.Create()!);
         using var host = new RasterWindow<ProjectPreviewView>(view, "project", 1000, 720, scale);
         host.Update();
         Assert.False(view.ReloadButton.IsEnabled);

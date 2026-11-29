@@ -59,7 +59,7 @@ public sealed partial class BackendNativeCliTests
         Assert.Contains(files.Files.HistoryFiles, path => File.ReadAllBytes(path).SequenceEqual(before));
 
         var model = backend.App.Services.Resolve<SceneViewModel>()!;
-        using (var host = new RasterWindow<SceneView>(backend.App.Services.Resolve<IFactory<SceneView>>()!.Create()!,
+        using (var host = new RasterWindow<SceneView>(Assert.IsType<SceneView>(backend.App.Services.Resolve<IFactory<ISceneView>>()!.Create()!),
             "native-clip-placement", 1440, 1120))
         {
             host.PumpUntil(() => model.Loaded && model.Idle);

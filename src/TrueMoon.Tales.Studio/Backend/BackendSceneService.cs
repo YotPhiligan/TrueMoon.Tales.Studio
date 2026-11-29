@@ -1,4 +1,5 @@
-using TrueMoon.Argentis;
+using TrueMoon.Alloy.Hosting;
+using TrueMoon.Argentis.Styling;
 using TrueMoon.Tales.Studio.Configuration;
 using TrueMoon.Tales.Studio.Infrastructure;
 using TrueMoon.Tales.Studio.Media;
@@ -107,9 +108,9 @@ internal static class BackendScenePresentation
         .Singleton<SceneViewModel>(resolver => new(resolver.Resolve<ISceneService>()!, resolver.Resolve<IFrameDecoder>()!, resolver.Resolve<IPreviewMedia>()))
         .Singleton<IViewStyle<SceneView>, SceneViewStyle>()
         .Singleton<IViewStyle<StudioTitleBar>, StudioTitleBarStyle>()
-        .Singleton<IFactory<StudioTitleBar, StudioTitleBarArguments>, StudioTitleBarFactory>()
-        .Singleton<IFactory<SceneView>>(resolver => new SceneViewFactory(resolver.Resolve<SceneViewModel>()!,
-            resolver.Resolve<IViewStyle<SceneView>>()!, resolver.Resolve<IFactory<StudioTitleBar, StudioTitleBarArguments>>()!,
+        .Singleton<IFactory<IStudioTitleBar, StudioTitleBarArguments>, StudioTitleBarFactory>()
+        .ViewFactory<ISceneView>(resolver => new SceneViewFactory(resolver.Resolve<SceneViewModel>()!,
+            resolver.Resolve<IViewStyle<SceneView>>()!, resolver.Resolve<IFactory<IStudioTitleBar, StudioTitleBarArguments>>()!,
             () => new SceneExport(resolver.Resolve<BackendConnection>()!, resolver.Resolve<BackendOptions>()!), initialOpen,
             () => new ScenarioWorkspace(resolver.Resolve<BackendConnection>()!), resolver.Resolve<BackendConnection>(), preferences)));
 

@@ -1,64 +1,62 @@
 using TrueMoon;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Menus;
+using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Styling;
+using TrueMoon.Argentis.Views;
+using TrueMoon.Argentis.Windows;
 using TrueMoon.Tales.Studio.Presentation;
 using TrueMoon.Tales.Studio.Presentation.Scene;
 
 namespace TrueMoon.Tales.Studio.Presentation.Shell;
 
-internal sealed record StudioTitleBarArguments(SceneViewModel Model, OverlayHost Overlays, StudioCommands Commands);
+internal sealed record StudioTitleBarArguments(ISceneViewModel Model, OverlayHost Overlays, StudioCommands Commands);
 
-internal sealed class StudioTitleBarFactory(IViewStyle<StudioTitleBar> style) : IFactory<StudioTitleBar, StudioTitleBarArguments>
+internal interface IStudioTitleBar : IView<ISceneViewModel>
 {
-    public StudioTitleBar Create(StudioTitleBarArguments arguments) => new(arguments, style);
+    bool MenuExpanded { get; }
 }
 
-internal sealed class StudioTitleBar : View<SceneViewModel>, IWindowHeaderActivity
+internal sealed class StudioTitleBarFactory(IViewStyle<StudioTitleBar> style) : IFactory<IStudioTitleBar, StudioTitleBarArguments>
 {
-    private readonly SceneViewModel _model;
-    private readonly StudioCommands _commands;
-    internal MenuBar Menu { get; }
-    internal Text Caption { get; } = new();
-    internal Element Brand { get; } = new BrandMark();
-    internal IconButton Save { get; }
-    internal IconButton Back { get; }
-    public bool KeepsTitleBarActive => Menu.IsExpanded || Menu.IsMenuOpen;
+    public IStudioTitleBar Create(StudioTitleBarArguments arguments) => ViewCreation.Prepare(new StudioTitleBar(arguments), style);
+}
 
-    public StudioTitleBar(StudioTitleBarArguments arguments, IViewStyle<StudioTitleBar> style)
+internal sealed class StudioTitleBar : View<ISceneViewModel>, IStudioTitleBar, IWindowHeaderActivity
+{
+    public bool MenuExpanded => Child is not null && this.Menu.IsExpanded;
+    public bool KeepsTitleBarActive => Child is not null && (this.Menu.IsExpanded || this.Menu.IsMenuOpen);
+
+    public StudioTitleBar(StudioTitleBarArguments arguments)
     {
-        _model = arguments.Model; _commands = arguments.Commands;
-        Menu = new(arguments.Overlays,
-        [
-            new("file", "Файл", [_commands.Describe(StudioCommand.Reload), _commands.Describe(StudioCommand.Save), _commands.Describe(StudioCommand.Close)]),
-            new("edit", "Правка", [_commands.Describe(StudioCommand.Save), _commands.Describe(StudioCommand.Cancel),
-                _commands.Describe(StudioCommand.SetStart), _commands.Describe(StudioCommand.SetEnd)]),
-            new("view", "Вид", [_commands.Describe(StudioCommand.Navigation), _commands.Describe(StudioCommand.Inspector),
-                _commands.Describe(StudioCommand.Timeline), _commands.Describe(StudioCommand.WideTimeline), _commands.Describe(StudioCommand.FocusPreview),
-                _commands.Describe(StudioCommand.ResetLayout), _commands.Describe(StudioCommand.Theme)]),
-            new("clip", "Клип", [_commands.Describe(StudioCommand.PlayPause), _commands.Describe(StudioCommand.ReturnToClip), _commands.Describe(StudioCommand.End),
-                _commands.Describe(StudioCommand.Previous), _commands.Describe(StudioCommand.Next)])
-        ]);
-        Save = new(UiSymbol.Save, "Сохранить обрезку · Ctrl+S");
-        Back = new(UiSymbol.Preview, "К началу монтажного клипа · Home");
-        Save.Click += () => _commands[StudioCommand.Save].Execute();
-        Back.Click += () => _commands[StudioCommand.ReturnToClip].Execute();
-        Content(_model, _ => new HeaderLayout(Brand, Menu, Caption, Back, Save));
-        this.WithViewStyle(style);
-        Refresh();
+        var commands = arguments.Commands;
+        Content(arguments.Model, ui => ui.Adopt(new HeaderLayout(
+            ui.Adopt(new BrandMark()).Named("Brand").Element,
+            ui.MenuBar(arguments.Overlays,
+            [
+                new("file", "Файл", [commands.Describe(StudioCommand.Reload), commands.Describe(StudioCommand.Save), commands.Describe(StudioCommand.Close)]),
+                new("edit", "Правка", [commands.Describe(StudioCommand.Save), commands.Describe(StudioCommand.Cancel),
+                    commands.Describe(StudioCommand.SetStart), commands.Describe(StudioCommand.SetEnd)]),
+                new("view", "Вид", [commands.Describe(StudioCommand.Navigation), commands.Describe(StudioCommand.Inspector),
+                    commands.Describe(StudioCommand.Timeline), commands.Describe(StudioCommand.WideTimeline), commands.Describe(StudioCommand.FocusPreview),
+                    commands.Describe(StudioCommand.ResetLayout), commands.Describe(StudioCommand.Theme)]),
+                new("clip", "Клип", [commands.Describe(StudioCommand.PlayPause), commands.Describe(StudioCommand.ReturnToClip), commands.Describe(StudioCommand.End),
+                    commands.Describe(StudioCommand.Previous), commands.Describe(StudioCommand.Next)])
+            ]).Named("Menu").Element,
+            ui.Text().Bind(Text.ValueProperty, model => model.HeaderTitle)
+                .Bind(UiProperties.AccessibleName, model => model.HeaderTitle).Named("Caption").Element,
+            ui.IconButton(UiSymbol.Preview, "К началу монтажного клипа · Home")
+                .WithCommand(commands[StudioCommand.ReturnToClip]).Named("Back").Element,
+            ui.IconButton(UiSymbol.Save, "Сохранить обрезку · Ctrl+S")
+                .WithCommand(commands[StudioCommand.Save]).Named("Save").Element)).Element);
     }
 
-    public void Refresh()
-    {
-        Caption.Value = $"{_model.Scene?.ProjectName ?? _model.EmptyProject?.Name ?? "Tales Studio"}{(_model.Modified ? " •" : "")} · Tales Studio";
-        Caption.AccessibleName = Caption.Value;
-        Save.IsEnabled = _commands[StudioCommand.Save].CanExecute;
-        Back.IsEnabled = _commands[StudioCommand.ReturnToClip].CanExecute;
-    }
-
-    private sealed class BrandMark : Element
+    internal sealed class BrandMark : Element
     {
         public BrandMark() { WindowRegion = WindowRegionRole.Caption; AccessibleName = "TrueMoon Tales Studio"; }
         protected override Size MeasureCore(Size available, ITextLayoutService text) => new(28, 32);
-        protected override void DrawCore(IDrawingContext context) =>
+        internal void Paint(IDrawingContext context) =>
             UiSymbols.Draw(context, UiSymbol.TrueMoon, new(Bounds.X + 4, Bounds.Y + (Bounds.Height - 20) / 2, 20, 20), Foreground);
     }
 

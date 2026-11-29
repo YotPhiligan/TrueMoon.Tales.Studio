@@ -2,6 +2,10 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Styling;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Contracts.Projects;
 using TrueMoon.Tales.Studio.Models;
@@ -45,8 +49,8 @@ internal sealed class MontageTrackWorkspace : Border, IUiFrameParticipant
             Button("+ Звук клипа", () => Select("sound_events", null, clipSound: true)),
             Button("+ Реплика или рассказчик", () => Select("sound_events", null, speechForm: true)), Button("+ Титр", () => Select("titles", null)),
             Button("+ Маркер", () => Select("markers", null)));
-        _contents = ScrollViewer.Create().Content(Stack(_navigation, _native, _list, _form));
-        SetContent(new PreviewLayout(new StudioHeading(Text.Plain("Дорожки монтажа"), Row(_reload, _back)), _contents,
+        _contents = new ScrollViewer().Content(Stack(_navigation, _native, _list, _form));
+        SetContent(new PreviewLayout(new StudioHeading(new Text("Дорожки монтажа"), Row(_reload, _back)), _contents,
             Stack(_status, Row(_save, _remove, _discard))));
         Reload(track, id, issue);
     }
@@ -138,7 +142,7 @@ internal sealed class MontageTrackWorkspace : Border, IUiFrameParticipant
                 var media = assets.EnumerateObject().Where(row => row.Value.ValueKind == System.Text.Json.JsonValueKind.Object &&
                     row.Value.TryGetProperty("kind", out var value) && value.GetString() is "audio" or "video").Select(row => row.Name).Take(12);
                 var hint = string.Join(", ", media);
-                if (hint.Length > 0) _form.Add(Text.Plain("Ассеты · " + hint).WithRole(SceneView.MutedRole));
+                if (hint.Length > 0) _form.Add(new Text("Ассеты · " + hint).WithRole(SceneView.MutedRole));
             }
             Field("source_in_frame", "Начало исходника, к.", "0");
             Field("gain", "Громкость, 0–1", "1");
@@ -158,14 +162,14 @@ internal sealed class MontageTrackWorkspace : Border, IUiFrameParticipant
             if (speech is not null)
             {
                 foreach (var version in speech.Versions)
-                    _form.Add(Text.Plain($"Версия {version.Number} · {version.Origin} · SHA {version.Sha256[..12]}")
+                    _form.Add(new Text($"Версия {version.Number} · {version.Origin} · SHA {version.Sha256[..12]}")
                         .WithRole(SceneView.MutedRole));
                 if (BackendSpeech.NeedsReview(speech, (string)saved!["segment_id"]!, (int)saved["offset_frames"]!,
                         (int)saved["duration_frames"]!, (double)saved["source_in_frame"]!))
-                    _form.Add(Text.Plain("Субтитр требует сверки"));
+                    _form.Add(new Text("Субтитр требует сверки"));
             }
             _caption = new() { AccessibleName = "Текст субтитра", Text = speech?.Subtitle?.Text ?? "", MaximumContentHeight = 120 };
-            _form.Add(Text.Plain("Текст субтитра"));
+            _form.Add(new Text("Текст субтитра"));
             _form.Add(_caption);
             AddField("caption_offset", "Начало субтитра от записи, к.", Number(speech?.Subtitle?.OffsetFrames ?? 0));
             AddField("caption_duration", "Длительность субтитра, к.", Number(speech?.Subtitle?.DurationFrames ?? Math.Max(1, Math.Round(Project.Fps))));
@@ -174,7 +178,7 @@ internal sealed class MontageTrackWorkspace : Border, IUiFrameParticipant
         if (track == "titles")
         {
             _caption = new() { AccessibleName = "Текст титра", Text = (string?)saved?["text"] ?? "", MaximumContentHeight = 180 };
-            _form.Add(Text.Plain("Текст титра"));
+            _form.Add(new Text("Текст титра"));
             _form.Add(_caption);
             Field("fade_in_frames", "Появление, к.", "0");
             Field("fade_out_frames", "Исчезновение, к.", "0");
@@ -300,13 +304,13 @@ internal sealed class MontageTrackWorkspace : Border, IUiFrameParticipant
     {
         var field = new TextBox { AccessibleName = label, Value = value };
         _fields.Add(key, field);
-        _form.Add(Stack(Text.Plain(label).WithRole(SceneView.MutedRole), field));
+        _form.Add(Stack(new Text(label).WithRole(SceneView.MutedRole), field));
     }
 
     private void Show(string value, bool error = false) { _status.Value = value; _status.HasError = error; }
-    private static Button Button(string label, Action action) => TrueMoon.Argentis.Button.Simple(label).WithRole(SceneView.CommandRole).OnClick(action);
-    private static VStack Stack(params Element[] items) => VStack.Create().Configure(stack => stack.Spacing = 6).WithChildren(items);
-    private static HStack Row(params Element[] items) => HStack.Create().Configure(row => row.Spacing = 6).WithChildren(items);
+    private static Button Button(string label, Action action) => new Button(label).WithRole(SceneView.CommandRole).OnClick(action);
+    private static VStack Stack(params Element[] items) => new VStack().Configure(stack => stack.Spacing = 6).WithChildren(items);
+    private static HStack Row(params Element[] items) => new HStack().Configure(row => row.Spacing = 6).WithChildren(items);
     private static void Clear(VStack stack)
     {
         foreach (var child in stack.Items.ToArray()) { stack.Items.Remove(child); child.Dispose(); }

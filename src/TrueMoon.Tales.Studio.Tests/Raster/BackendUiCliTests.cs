@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Input;
 using TrueMoon.Dependencies;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Persistence;
@@ -24,7 +25,7 @@ public sealed class BackendUiCliTests
         var identity = (await fixture.Connection.OpenAsync()).Identity;
         var owner = fixture.App.Services.Resolve<BackendProcessFactory>()!.Owned;
         var model = fixture.App.Services.Resolve<SceneViewModel>()!;
-        using var host = new RasterWindow<SceneView>(fixture.App.Services.Resolve<IFactory<SceneView>>()!.Create()!, "backend-ui-cli", 1280, 820, scale);
+        using var host = new RasterWindow<SceneView>(Assert.IsType<SceneView>(fixture.App.Services.Resolve<IFactory<ISceneView>>()!.Create()!), "backend-ui-cli", 1280, 820, scale);
         host.PumpUntil(() => model.Loaded || model.HasError); Assert.True(model.Loaded, model.Status);
         var strip = Assert.Single(RasterWindow<SceneView>.Walk(host.Window).OfType<SceneStrip>());
         Assert.Equal(12, model.Scene!.Revision);

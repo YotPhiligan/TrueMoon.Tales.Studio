@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using SkiaSharp;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Input;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Dependencies;
 using TrueMoon.Tales.Studio.Backend;
@@ -33,7 +34,7 @@ public sealed class BackendMediaUiCliTests
         var identity = fixture.Baseline.Identity;
         var owner = backend.App.Services.Resolve<BackendProcessFactory>()!.Owned;
         var model = backend.App.Services.Resolve<SceneViewModel>()!;
-        using var host = new RasterWindow<SceneView>(backend.App.Services.Resolve<IFactory<SceneView>>()!.Create()!, "backend-media-ui-cli", 1280, 820, scale);
+        using var host = new RasterWindow<SceneView>(Assert.IsType<SceneView>(backend.App.Services.Resolve<IFactory<ISceneView>>()!.Create()!), "backend-media-ui-cli", 1280, 820, scale);
         host.PumpUntil(() => model.Loaded && model.Idle || model.HasError, TimeSpan.FromSeconds(20));
         Assert.True(model.Loaded, model.Status); Assert.False(model.HasError, model.Status);
         Assert.Equal(5, model.FrameIndex); Assert.Equal(first, model.Pixels);
@@ -137,7 +138,7 @@ public sealed class BackendMediaUiCliTests
         await using var fixture = new BackendMediaFixture(); await fixture.StartAsync(distinctSecond: true);
         var first = await fixture.ReferenceFrameAsync(5);
         var model = fixture.Backend.App.Services.Resolve<SceneViewModel>()!;
-        using var host = new RasterWindow<SceneView>(fixture.Backend.App.Services.Resolve<IFactory<SceneView>>()!.Create()!,
+        using var host = new RasterWindow<SceneView>(Assert.IsType<SceneView>(fixture.Backend.App.Services.Resolve<IFactory<ISceneView>>()!.Create()!),
             "backend-media-missing-transition", 1280, 820);
         host.PumpUntil(() => model.Loaded && model.Idle || model.HasError, TimeSpan.FromSeconds(20));
         Assert.True(model.Loaded, model.Status); Assert.False(model.HasError, model.Status);
@@ -166,7 +167,7 @@ public sealed class BackendMediaUiCliTests
     {
         await using var fixture = new BackendMediaFixture(); await fixture.StartAsync(missing: true);
         var model = fixture.Backend.App.Services.Resolve<SceneViewModel>()!;
-        using var host = new RasterWindow<SceneView>(fixture.Backend.App.Services.Resolve<IFactory<SceneView>>()!.Create()!, "backend-media-missing", 1280, 820);
+        using var host = new RasterWindow<SceneView>(Assert.IsType<SceneView>(fixture.Backend.App.Services.Resolve<IFactory<ISceneView>>()!.Create()!), "backend-media-missing", 1280, 820);
         host.PumpUntil(() => model.Loaded && model.Idle || model.HasError, TimeSpan.FromSeconds(20));
         Assert.True(model.Loaded, model.Status); Assert.False(model.HasError, model.Status);
         Assert.Null(model.Pixels); Assert.Contains("не найден", model.MediaStatus);

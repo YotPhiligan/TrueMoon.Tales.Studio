@@ -1,5 +1,6 @@
 using TrueMoon;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Input;
 using TrueMoon.Dependencies;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Infrastructure;
@@ -28,7 +29,7 @@ public sealed class BackendLostReplyTests
         {
             await app.StartAsync();
             var model = app.Services.Resolve<SceneViewModel>()!;
-            host = new(app.Services.Resolve<IFactory<SceneView>>()!.Create()!, "backend-lost-reply", 1280, 820);
+            host = new(Assert.IsType<SceneView>(app.Services.Resolve<IFactory<ISceneView>>()!.Create()!), "backend-lost-reply", 1280, 820);
             host.PumpUntil(() => model.Loaded || model.HasError);
             Assert.True(model.Loaded, model.Status);
             var strip = Assert.Single(RasterWindow<SceneView>.Walk(host.Window).OfType<SceneStrip>());

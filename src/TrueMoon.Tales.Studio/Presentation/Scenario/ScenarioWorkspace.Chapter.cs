@@ -1,4 +1,7 @@
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Styling;
 using TrueMoon.Tales.Studio.Backend;
 
 namespace TrueMoon.Tales.Studio.Presentation.Scenario;
@@ -36,7 +39,7 @@ internal sealed partial class ScenarioWorkspace
 
     private sealed class ChapterPane : Border
     {
-        private readonly Text _path = Text.Plain(""), _version = Text.Plain("");
+        private readonly Text _path = new Text(""), _version = new Text("");
         private readonly RichTextEditor _excerpt = ReadOnlyText("Сохранённый фрагмент главы", 320);
 
         internal ChapterPane() => SetContent(Stack(_path, _version, _excerpt));

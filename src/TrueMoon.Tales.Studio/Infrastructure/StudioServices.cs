@@ -1,4 +1,5 @@
-using TrueMoon.Argentis;
+using TrueMoon.Alloy.Hosting;
+using TrueMoon.Argentis.Styling;
 using TrueMoon.Tales.Studio.Configuration;
 using TrueMoon.Tales.Studio.Media;
 using TrueMoon.Tales.Studio.Presentation.Scene;
@@ -20,9 +21,9 @@ internal static class StudioServices
             .Singleton<SceneViewModel>()
             .Singleton<IViewStyle<SceneView>, SceneViewStyle>()
             .Singleton<IViewStyle<StudioTitleBar>, StudioTitleBarStyle>()
-            .Singleton<IFactory<StudioTitleBar, StudioTitleBarArguments>, StudioTitleBarFactory>()
-            .Singleton<IFactory<SceneView>>(resolver => new SceneViewFactory(resolver.Resolve<SceneViewModel>()!,
-                resolver.Resolve<IViewStyle<SceneView>>()!, resolver.Resolve<IFactory<StudioTitleBar, StudioTitleBarArguments>>()!,
+            .Singleton<IFactory<IStudioTitleBar, StudioTitleBarArguments>, StudioTitleBarFactory>()
+            .ViewFactory<ISceneView>(resolver => new SceneViewFactory(resolver.Resolve<SceneViewModel>()!,
+                resolver.Resolve<IViewStyle<SceneView>>()!, resolver.Resolve<IFactory<IStudioTitleBar, StudioTitleBarArguments>>()!,
                 preferences: preferences)));
     }
 }

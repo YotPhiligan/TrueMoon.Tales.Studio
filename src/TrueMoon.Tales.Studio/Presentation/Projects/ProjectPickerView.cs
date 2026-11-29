@@ -1,22 +1,43 @@
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
 using TrueMoon.Tales.Studio.Presentation.Shell;
-using System.Globalization;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Styling;
+using TrueMoon.Argentis.Views;
 
 namespace TrueMoon.Tales.Studio.Presentation.Projects;
 
-internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObserver
+internal sealed record ProjectPickerArguments(ProjectCatalog Catalog, Action<ProjectEntry> OpenProject,
+    ProjectEntry? Previous = null, string? Notice = null,
+    Func<ProjectEntry, CancellationToken, Task<ProjectEntry>>? Maintain = null);
+
+internal interface IProjectPickerView : IView<IProjectPickerViewModel>
+{
+    bool CanLeave { get; }
+}
+
+internal sealed class ProjectPickerViewFactory : IFactory<IProjectPickerView, ProjectPickerArguments>
+{
+    private readonly ProjectPickerView.PickerStyle _style = new();
+
+    public IProjectPickerView Create(ProjectPickerArguments arguments) =>
+        ViewCreation.Prepare(new ProjectPickerView(new ProjectPickerViewModel(arguments), arguments.Notice), _style);
+}
+
+internal sealed class ProjectPickerView : View<IProjectPickerViewModel>, IProjectPickerView, IUiFrameParticipant, IUiInputObserver
 {
     private enum FormMode { Create, OpenFolder, ProjectsFolder, Maintenance }
 
     private static readonly ViewStyleRole<Border> RowRole = new("studio.projects.row");
     private static readonly ViewStyleRole<Text> LocationRole = new("studio.projects.location");
     private static readonly ViewStyleRole<Text> MetadataRole = new("studio.projects.metadata");
-    private readonly ProjectCatalog _catalog;
-    private readonly Action<ProjectEntry> _openProject;
+    private readonly IProjectPickerViewModel _model;
     private readonly CancellationTokenSource _closing = new();
     private readonly Text _status = new(), _details = new(), _notices = new();
-    private readonly VStack _list = VStack.Create().Configure(stack => stack.Spacing = 8);
+    private readonly VStack _list = new VStack().Configure(stack => stack.Spacing = 8);
     private readonly ScrollViewer _scroll;
     private readonly VStack _form;
     private readonly Text _formTitle = new(), _formPath = new(), _confirmation = new();
@@ -28,7 +49,6 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
     private readonly List<(ProjectEntry Entry, Button Button)> _rows = [];
     private Task<ProjectListing>? _loading;
     private Task<ProjectEntry?>? _changing;
-    private ProjectEntry? _selected;
     private string? _projectsRoot;
     private bool _canChangeProjectsRoot;
     private bool _projectsRootSaved;
@@ -36,16 +56,15 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
     private bool _restoreFocus;
     private FormMode _mode;
     private bool _focusForm;
-    private readonly Func<ProjectEntry, CancellationToken, Task<ProjectEntry>> _maintain;
 
-    internal Button RefreshButton { get; } = Button.Simple("Обновить список");
-    internal Button OpenButton { get; } = Button.Simple("Открыть");
-    internal Button NewButton { get; } = Button.Simple("Создать проект");
-    internal Button OpenExistingButton { get; } = Button.Simple("Открыть существующий проект");
-    internal Button ProjectsFolderButton { get; } = Button.Simple("Папка проектов");
-    internal Button MaintenanceButton { get; } = Button.Simple("");
-    internal Button ConfirmButton { get; } = Button.Simple("");
-    internal Button CancelButton { get; } = Button.Simple("Отмена");
+    internal Button RefreshButton { get; } = new Button("Обновить список");
+    internal Button OpenButton { get; } = new Button("Открыть");
+    internal Button NewButton { get; } = new Button("Создать проект");
+    internal Button OpenExistingButton { get; } = new Button("Открыть существующий проект");
+    internal Button ProjectsFolderButton { get; } = new Button("Папка проектов");
+    internal Button MaintenanceButton { get; } = new Button("");
+    internal Button ConfirmButton { get; } = new Button("");
+    internal Button CancelButton { get; } = new Button("Отмена");
     internal TextBox NameInput { get; } = new() { AccessibleName = "Название проекта" };
     internal TextBox FolderInput { get; } = new() { AccessibleName = "Путь к папке проекта или файлу .studio" };
     internal TextBox ProjectsFolderInput { get; } = new() { AccessibleName = "Путь к папке проектов" };
@@ -53,19 +72,20 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
     internal TextBox HeightInput { get; } = new() { Value = "736", AccessibleName = "Высота" };
     internal TextBox FpsInput { get; } = new() { Value = "24", AccessibleName = "FPS" };
     internal IReadOnlyList<(ProjectEntry Entry, Button Button)> Rows => _rows;
-    internal ProjectEntry? Selected => _selected;
+    internal ProjectEntry? Selected => _model.Selected;
     internal string Status => _status.Value;
-    internal bool CanLeave => _changing is null;
+    public bool CanLeave => _changing is null;
 
-    internal ProjectPickerView(ProjectCatalog catalog, Action<ProjectEntry> openProject,
-        ProjectEntry? previous = null, string? openingError = null,
-        Func<ProjectEntry, CancellationToken, Task<ProjectEntry>>? maintain = null)
+    internal ProjectPickerView(IProjectPickerViewModel model, string? openingError)
     {
-        _catalog = catalog;
-        _openProject = openProject;
-        _maintain = maintain ?? ((entry, token) => catalog.MaintainAsync(entry, token));
-        _selected = previous;
+        _model = model;
         _openingError = openingError;
+        NameInput.BindTwoWay(TextBox.ValueProperty, model, static data => data.Name);
+        FolderInput.BindTwoWay(TextBox.ValueProperty, model, static data => data.Folder);
+        ProjectsFolderInput.BindTwoWay(TextBox.ValueProperty, model, static data => data.ProjectsFolder);
+        WidthInput.BindTwoWay(TextBox.ValueProperty, model, static data => data.Width);
+        HeightInput.BindTwoWay(TextBox.ValueProperty, model, static data => data.Height);
+        FpsInput.BindTwoWay(TextBox.ValueProperty, model, static data => data.Fps);
 
         RefreshButton.Click += StartRead;
         OpenButton.Tone = ControlTone.Accent;
@@ -77,30 +97,30 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
         ConfirmButton.Tone = ControlTone.Accent;
         ConfirmButton.Click += Confirm;
         CancelButton.Click += HideForm;
-        var title = Text.Plain("Проекты");
+        var title = new Text("Проекты");
         title.FontSize = 26;
-        var configuration = PathLabel(catalog.ConfigPath);
-        configuration.AccessibleName = "Конфигурация: " + catalog.ConfigPath;
-        var actions = HStack.Create().Configure(stack => stack.Spacing = 10).WithChildren(NewButton, OpenExistingButton, ProjectsFolderButton);
+        var configuration = PathLabel(model.ConfigPath);
+        configuration.AccessibleName = "Конфигурация: " + model.ConfigPath;
+        var actions = new HStack().Configure(stack => stack.Spacing = 10).WithChildren(NewButton, OpenExistingButton, ProjectsFolderButton);
         var header = Stack(12, new StudioHeading(title, RefreshButton), actions, configuration, _notices);
-        _browseActions = new(_details, HStack.Create().WithChildren(OpenButton, MaintenanceButton));
-        _formActions = HStack.Create().Configure(stack => stack.Spacing = 10).WithChildren(ConfirmButton, CancelButton);
+        _browseActions = new(_details, new HStack().WithChildren(OpenButton, MaintenanceButton));
+        _formActions = new HStack().Configure(stack => stack.Spacing = 10).WithChildren(ConfirmButton, CancelButton);
         _formActions.IsVisible = false;
         var footer = Stack(10, _status, _browseActions, _formActions);
-        _newFields = Stack(10, Text.Plain("Название"), NameInput,
-            new StudioHeading(Text.Plain("Ширина, пикселей"), WidthInput),
-            new StudioHeading(Text.Plain("Высота, пикселей"), HeightInput),
-            new StudioHeading(Text.Plain("Кадров в секунду"), FpsInput));
-        _folderFields = Stack(10, Text.Plain("Полный путь к папке проекта или файлу .studio"), FolderInput);
-        _projectsFolderFields = Stack(10, Text.Plain("Полный путь к существующей папке"), ProjectsFolderInput,
-            Text.Plain("Studio сможет создавать проекты и сохранять изменения в этой папке."));
+        _newFields = Stack(10, new Text("Название"), NameInput,
+            new StudioHeading(new Text("Ширина, пикселей"), WidthInput),
+            new StudioHeading(new Text("Высота, пикселей"), HeightInput),
+            new StudioHeading(new Text("Кадров в секунду"), FpsInput));
+        _folderFields = Stack(10, new Text("Полный путь к папке проекта или файлу .studio"), FolderInput);
+        _projectsFolderFields = Stack(10, new Text("Полный путь к существующей папке"), ProjectsFolderInput,
+            new Text("Studio сможет создавать проекты и сохранять изменения в этой папке."));
         _formTitle.FontSize = 20;
         _form = Stack(14, _formTitle, _formPath.WithRole(LocationRole), _newFields, _folderFields, _projectsFolderFields, _confirmation);
         _form.IsVisible = false;
-        _scroll = ScrollViewer.Create().Content(Stack(0, _list, _form));
-        SetContent(Border.Create().Configure(border => border.Padding = new Thickness(24))
+        _scroll = new ScrollViewer().Content(Stack(0, _list, _form));
+        var layout = OwnDraft(new Border().Configure(border => border.Padding = new Thickness(24))
             .Content(new ProjectPickerLayout(header, _scroll, footer)));
-        this.WithViewStyle(new PickerStyle());
+        Content(model, ui => ui.Adopt(layout).Element);
         StartRead();
     }
 
@@ -111,7 +131,7 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
         if (_loading is not null || _changing is not null || _form.IsVisible) return;
         _restoreFocus = false;
         var token = _closing.Token;
-        _loading = Task.Run(() => _catalog.ReadAsync(token), token);
+        _loading = Task.Run(() => _model.ReadAsync(token), token);
         _status.Value = "Читаю список проектов…";
         _status.IsVisible = true;
         _status.HasError = false;
@@ -163,10 +183,10 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
                 _projectsRootSaved = true;
                 StartRead();
             }
-            else if (open) _openProject(entry!);
+            else if (open) _model.Open(entry!);
             else
             {
-                _selected = entry;
+                _model.Selected = entry;
                 _openingError = null;
                 StartRead();
             }
@@ -175,7 +195,7 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
         if (_restoreFocus)
         {
             _restoreFocus = false;
-            var button = _rows.Find(row => ReferenceEquals(row.Entry, _selected)).Button;
+            var button = _rows.Find(row => ReferenceEquals(row.Entry, Selected)).Button;
             if (button is not null) Focus(button, context);
         }
         if (_loading is not { IsCompleted: true } task) return;
@@ -204,11 +224,11 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
         _notices.HasError = _notices.IsVisible;
         AddGroup("Недавние", listing.Items.Where(entry => entry.Recent));
         AddGroup("Доступные", listing.Items.Where(entry => !entry.Recent));
-        var previous = _selected;
-        _selected = previous?.Directory is null ? null : listing.Items.FirstOrDefault(entry =>
+        var previous = Selected;
+        _model.Selected = previous?.Directory is null ? null : listing.Items.FirstOrDefault(entry =>
             ProjectCatalog.PathComparer.Equals(entry.Directory, previous.Directory) && entry.Id == previous.Id &&
             entry.Availability != ProjectAvailability.IdentityMismatch);
-        _restoreFocus = _selected is not null;
+        _restoreFocus = Selected is not null;
         _scroll.IsEnabled = true;
         RefreshButton.IsEnabled = true;
 
@@ -222,25 +242,25 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
     {
         var rows = items.ToArray();
         if (rows.Length == 0) return;
-        var title = Text.Plain(name);
+        var title = new Text(name);
         title.FontSize = 17;
         _list.Items.Add(title);
         foreach (var entry in rows)
         {
-            var button = Button.Simple(entry.Name);
+            var button = new Button(entry.Name);
             button.AccessibleName = $"{entry.Name}, {entry.Location}, {entry.Details}";
             button.Click += () => Select(entry);
             var scheme = entry.Schema is { } schema ? $"Схема {schema} · ревизия {entry.Revision} · " : "";
-            _list.Items.Add(Border.Create().WithRole(RowRole)
+            _list.Items.Add(new Border().WithRole(RowRole)
                 .Content(Stack(5, button, PathLabel(entry.Location),
-                    Text.Plain(scheme + entry.Details).WithRole(MetadataRole))));
+                    new Text(scheme + entry.Details).WithRole(MetadataRole))));
             _rows.Add((entry, button));
         }
     }
 
     private void Select(ProjectEntry entry)
     {
-        _selected = entry;
+        _model.Selected = entry;
         _openingError = null;
         _status.IsVisible = false;
         UpdateSelection();
@@ -248,20 +268,21 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
 
     private void UpdateSelection()
     {
-        foreach (var (entry, button) in _rows) button.Tone = ReferenceEquals(entry, _selected) ? ControlTone.Accent : ControlTone.Neutral;
-        _details.Value = _selected switch
+        var selected = Selected;
+        foreach (var (entry, button) in _rows) button.Tone = ReferenceEquals(entry, selected) ? ControlTone.Accent : ControlTone.Neutral;
+        _details.Value = selected switch
         {
-            { OpensReadOnly: true } or { CanOpen: false } => _selected.Details,
+            { OpensReadOnly: true } or { CanOpen: false } => selected.Details,
             null when _rows.Count > 0 => "Выберите проект",
             _ => ""
         };
-        OpenButton.IsEnabled = _selected?.CanOpen == true && _loading is null;
-        var canMaintain = _selected?.CanMaintain == true;
-        var hasLegacyFormat = _selected is { CanOpen: true, Schema: 1 };
+        OpenButton.IsEnabled = selected?.CanOpen == true && _loading is null;
+        var canMaintain = selected?.CanMaintain == true;
+        var hasLegacyFormat = selected is { CanOpen: true, Schema: 1 };
         var browsing = !_form.IsVisible;
         _browseActions.IsVisible = browsing;
         _formActions.IsVisible = !browsing;
-        OpenButton.IsVisible = browsing && (!canMaintain || _selected?.CanOpen == true);
+        OpenButton.IsVisible = browsing && (!canMaintain || selected?.CanOpen == true);
         MaintenanceButton.IsVisible = browsing && (canMaintain || hasLegacyFormat);
         MaintenanceButton.IsEnabled = canMaintain && _loading is null;
         MaintenanceButton.Value = hasLegacyFormat ? "Обновить формат…" : "Восстановление…";
@@ -273,7 +294,7 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
 
     private void Open()
     {
-        if (_selected?.CanOpen == true && _loading is null) _openProject(_selected);
+        if (Selected is { CanOpen: true } selected && _loading is null) _model.Open(selected);
     }
 
     private void ShowForm(FormMode mode)
@@ -284,17 +305,17 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
             FormMode.Create => "Новый проект",
             FormMode.OpenFolder => OpenExistingButton.Value,
             FormMode.ProjectsFolder => ProjectsFolderButton.Value,
-            _ => _selected!.Name
+            _ => Selected!.Name
         };
         _formPath.IsVisible = mode == FormMode.Maintenance;
-        _formPath.Value = ShortPath(_selected?.Location ?? "");
-        _formPath.AccessibleName = _selected?.Location ?? "";
+        _formPath.Value = ShortPath(Selected?.Location ?? "");
+        _formPath.AccessibleName = Selected?.Location ?? "";
         _newFields.IsVisible = mode == FormMode.Create;
         _folderFields.IsVisible = mode == FormMode.OpenFolder;
         _projectsFolderFields.IsVisible = mode == FormMode.ProjectsFolder;
-        if (mode == FormMode.ProjectsFolder) ProjectsFolderInput.Value = _projectsRoot ?? "";
+        if (mode == FormMode.ProjectsFolder) _model.ProjectsFolder = _projectsRoot ?? "";
         _confirmation.IsVisible = mode == FormMode.Maintenance;
-        var migration = _selected?.Availability == ProjectAvailability.MigrationRequired;
+        var migration = Selected?.Availability == ProjectAvailability.MigrationRequired;
         _confirmation.Value = migration ? "Миграция сохранит исходный JSON в истории проекта." :
             "Восстановление завершит запись по найденному журналу.";
         ConfirmButton.Value = mode switch
@@ -317,7 +338,7 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
         if (_changing is not null) return;
         _form.IsVisible = false;
         _list.IsVisible = true;
-        _restoreFocus = _selected is not null;
+        _restoreFocus = Selected is not null;
         ShowStatus("", error: false);
         UpdateSelection();
     }
@@ -328,31 +349,30 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
         var token = _closing.Token;
         if (_mode == FormMode.Create)
         {
-            if (!Parse(WidthInput, out var width) || !Parse(HeightInput, out var height) || !Parse(FpsInput, out var fps))
+            if (!_model.TryCreateDraft(out var draft))
             {
                 ShowStatus("Укажите размер и FPS целыми числами.", error: true);
                 return;
             }
-            var draft = new NewProject(NameInput.Value, width, height, fps);
-            _changing = Task.Run<ProjectEntry?>(async () => await _catalog.CreateAsync(draft, token).ConfigureAwait(false), token);
+            _changing = Task.Run<ProjectEntry?>(async () => await _model.CreateAsync(draft, token).ConfigureAwait(false), token);
         }
         else if (_mode == FormMode.OpenFolder)
         {
-            var path = FolderInput.Value;
-            _changing = Task.Run<ProjectEntry?>(async () => await _catalog.InspectFolderAsync(path, token).ConfigureAwait(false), token);
+            var path = _model.Folder;
+            _changing = Task.Run<ProjectEntry?>(async () => await _model.InspectAsync(path, token).ConfigureAwait(false), token);
         }
         else if (_mode == FormMode.ProjectsFolder)
         {
-            var path = ProjectsFolderInput.Value;
+            var path = _model.ProjectsFolder;
             var expectedRoot = _projectsRoot;
             _changing = Task.Run<ProjectEntry?>(async () =>
             {
-                await _catalog.SaveProjectsRootAsync(path, expectedRoot, token).ConfigureAwait(false);
+                await _model.SaveProjectsRootAsync(path, expectedRoot, token).ConfigureAwait(false);
                 return null;
             }, token);
         }
-        else if (_selected is { } entry)
-            _changing = Task.Run<ProjectEntry?>(async () => await _maintain(entry, token).ConfigureAwait(false), token);
+        else if (Selected is { } entry)
+            _changing = Task.Run<ProjectEntry?>(async () => await _model.MaintainAsync(entry, token).ConfigureAwait(false), token);
         if (_changing is null) return;
         _form.IsEnabled = false;
         _formActions.IsEnabled = false;
@@ -365,9 +385,6 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
             _ => "Выполняю операцию…"
         }, error: false);
     }
-
-    private static bool Parse(TextBox input, out int value) =>
-        int.TryParse(input.Value.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out value);
 
     private void ShowStatus(string status, bool error)
     {
@@ -419,6 +436,7 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
 
     public override void Dispose()
     {
+        if (IsDisposed) return;
         _closing.Cancel();
         if (_changing is { } change)
             try { change.GetAwaiter().GetResult(); }
@@ -431,11 +449,11 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
     }
 
     private static VStack Stack(float spacing, params Element[] children) =>
-        VStack.Create().Configure(stack => stack.Spacing = spacing).WithChildren(children);
+        new VStack().Configure(stack => stack.Spacing = spacing).WithChildren(children);
 
     private static Text PathLabel(string path)
     {
-        var label = Text.Plain(ShortPath(path)).WithRole(LocationRole);
+        var label = new Text(ShortPath(path)).WithRole(LocationRole);
         label.AccessibleName = path;
         return label;
     }
@@ -450,7 +468,7 @@ internal sealed class ProjectPickerView : View, IUiFrameParticipant, IUiInputObs
         return path[..head] + " … " + path[tail..];
     }
 
-    private sealed class PickerStyle : IViewStyle<ProjectPickerView>
+    internal sealed class PickerStyle : IViewStyle<ProjectPickerView>
     {
         public void Configure(IViewStyleBuilder<ProjectPickerView> styles)
         {

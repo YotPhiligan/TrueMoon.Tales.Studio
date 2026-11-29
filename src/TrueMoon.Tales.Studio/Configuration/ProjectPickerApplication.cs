@@ -1,6 +1,8 @@
 using TrueMoon.Alloy.Hosting;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Views;
+using TrueMoon.Argentis.Windows;
 using TrueMoon.Dependencies;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Presentation;
@@ -13,7 +15,7 @@ internal static class ProjectPickerApplication
 {
     internal static async Task RunAsync(string config, bool openEmptyWorkspace, CancellationToken token)
     {
-        StudioWorkspaceWindow? workspace = null;
+        IStudioWorkspaceWindow? workspace = null;
         await using var preferences = StudioUiPreferences.OpenDefault();
         await using var app = BuildWorkspace(new ProjectCatalog(config), openEmptyWorkspace, preferences, window => workspace = window);
         try
@@ -43,13 +45,18 @@ internal static class ProjectPickerApplication
     }
 
     internal static IApp BuildWorkspace(ProjectCatalog catalog, bool openEmptyWorkspace = false,
-        StudioUiPreferences? preferences = null, Action<StudioWorkspaceWindow>? created = null) =>
-        App.Build(context => context.UsePresentation(_ =>
+        StudioUiPreferences? preferences = null, Action<IStudioWorkspaceWindow>? created = null) =>
+        App.Build(context => context.Services(services => services
+            .Singleton<IFactory<IProjectPickerView, ProjectPickerArguments>, ProjectPickerViewFactory>()
+            .Singleton<IFactory<IStudioWorkspaceWindow, StudioWorkspaceArguments>, StudioWorkspaceWindowFactory>())
+        .UsePresentation(resolver =>
         {
-            var window = new StudioWorkspaceWindow(catalog, openEmptyWorkspace, preferences);
+            var factory = resolver.Resolve<IFactory<IStudioWorkspaceWindow, StudioWorkspaceArguments>>();
+            var window = factory.Create(new(catalog, openEmptyWorkspace, preferences));
             created?.Invoke(window);
-            return window;
-        }, options => options.UseSkiaOpenGL().UseSilkWindow(ConfigureWorkspaceWindow)));
+            return (View)window;
+        }, options => options.UseSkiaOpenGL().ConfigurePresenters(StudioPresentation.ConfigurePresenters)
+            .UseSilkWindow(ConfigureWorkspaceWindow)));
 
     internal static void ConfigureWorkspaceWindow(SilkUiWindowOptions window)
     {
@@ -59,12 +66,12 @@ internal static class ProjectPickerApplication
         window.Appearance = new WindowAppearance { Decorated = false };
         window.UseSystemAccentBorder = true;
         window.Chrome = new WindowChromeOptions { NativeDrag = true, NativeSnapLayouts = true, MinimumSize = new(880, 640) };
-        window.ConfigureDefaultTitleBar = (title, content, _) => ((StudioWorkspaceWindow)content).AttachTitleBar(title);
+        window.ConfigureDefaultTitleBar = (title, content, _) => ((IStudioWorkspaceWindow)content).AttachTitleBar(title);
     }
 
     internal static async Task<string?> OpenSelectedAsync(ProjectCatalog catalog, ProjectEntry selected,
         CancellationToken token, Action<IApp>? externalHost = null, string? executablePath = null,
-        StudioWorkspaceWindow? workspace = null)
+        IStudioWorkspaceWindow? workspace = null)
     {
         var current = selected;
         var migrated = false;
@@ -117,7 +124,7 @@ internal static class ProjectPickerApplication
     }
 
     private static async Task<string?> OpenProjectAsync(BackendOptions options, Action remember,
-        CancellationToken token, Action<IApp>? externalHost, StudioWorkspaceWindow? workspace,
+        CancellationToken token, Action<IApp>? externalHost, IStudioWorkspaceWindow? workspace,
         ProjectFormatUpgrade? upgrade, Task<ProjectEntry>? upgraded)
     {
         var opened = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -1,4 +1,6 @@
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Painting;
 using TrueMoon.Tales.Studio.Editing;
 using TrueMoon.Tales.Studio.Models;
 
@@ -157,7 +159,7 @@ internal sealed class SceneStrip(SceneViewModel model, Action updated, Action<Tr
         return (int)Math.Clamp(delta, int.MinValue + 1d, int.MaxValue);
     }
 
-    private void SyncWindow()
+    internal void SyncWindow()
     {
         var id = Window?.Id;
         if (_window == id) return;
@@ -206,7 +208,7 @@ internal sealed class SceneStrip(SceneViewModel model, Action updated, Action<Tr
     }
 
     protected override Size MeasureCore(Size available, ITextLayoutService text) => new(available.Width, 80);
-    protected override void DrawCore(IDrawingContext context)
+    internal void Paint(IDrawingContext context)
     {
         if (model.EmptyProject is not null && model.StoryboardPlan is null)
         {
@@ -214,7 +216,6 @@ internal sealed class SceneStrip(SceneViewModel model, Action updated, Action<Tr
             return;
         }
         if (Window is null) return;
-        SyncWindow();
         var area = Bounds;
         context.Save();
         context.Clip(area);

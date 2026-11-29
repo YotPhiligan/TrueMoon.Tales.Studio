@@ -1,6 +1,10 @@
 using System.Globalization;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Styling;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Backend.Export;
 using TrueMoon.Tales.Studio.Models;
@@ -63,10 +67,10 @@ internal sealed class WorkingReviewWorkspace : Border, IUiFrameParticipant
         _issueClip = Button("К клипу", () => OpenIssue(asset: false));
         _issueAsset = Button("К ассету", () => OpenIssue(asset: true));
         _issueActions = Row(_issueClip, _issueAsset);
-        var bounds = Row(Text.Plain("Кадр начала"), _start, Text.Plain("Конец (не входит)"), _end, _reset);
+        var bounds = Row(new Text("Кадр начала"), _start, new Text("Конец (не входит)"), _end, _reset);
         bounds.IsVisible = _prepareRange.IsVisible = !IsAnimatic;
-        SetContent(VStack.Create().Configure(stack => stack.Spacing = 12).WithChildren(
-            Text.Plain(IsAnimatic ? "Аниматик всей шкалы" : "Рабочий предпросмотр"), _quick, bounds,
+        SetContent(new VStack().Configure(stack => stack.Spacing = 12).WithChildren(
+            new Text(IsAnimatic ? "Аниматик всей шкалы" : "Рабочий предпросмотр"), _quick, bounds,
             Row(_prepareRange, _prepareProject), _status, _issueActions, _progress,
             Row(_range, _segment, _project), Row(_cancel, _inspect, _back)));
         Refresh();
@@ -244,8 +248,8 @@ internal sealed class WorkingReviewWorkspace : Border, IUiFrameParticipant
     }
 
     private void Show(string status, bool error = false) { _status.Value = status; _status.HasError = error; }
-    private static HStack Row(params Element[] children) => HStack.Create().Configure(row => row.Spacing = 8).WithChildren(children);
-    private static Button Button(string label, Action action) => TrueMoon.Argentis.Button.Simple(label).WithRole(SceneView.CommandRole).OnClick(action);
+    private static HStack Row(params Element[] children) => new HStack().Configure(row => row.Spacing = 8).WithChildren(children);
+    private static Button Button(string label, Action action) => new Button(label).WithRole(SceneView.CommandRole).OnClick(action);
 
     public override void Dispose()
     {

@@ -2,6 +2,9 @@ using System.Globalization;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Infrastructure;
 using TrueMoon.Tales.Studio.Media;
@@ -24,7 +27,7 @@ internal sealed class RenderedReviewPanel : Border, IUiFrameParticipant
     {
         _model = model;
         Padding = new Thickness(16, 40, 16, 16);
-        var title = Text.Plain(animatic ? "Аниматик всей шкалы" : range is { } bounds ? $"Предпросмотр · кадры {bounds.Start}–{bounds.End - 1}" :
+        var title = new Text(animatic ? "Аниматик всей шкалы" : range is { } bounds ? $"Предпросмотр · кадры {bounds.Start}–{bounds.End - 1}" :
             segment ? "Предпросмотр сегмента" : "Предпросмотр проекта");
         title.FontSize = 22;
         _play = Command("Старт", model.TogglePlayback);
@@ -38,8 +41,8 @@ internal sealed class RenderedReviewPanel : Border, IUiFrameParticipant
             else model.Explain("Кадр за пределами предпросмотра.");
         });
         var header = new StudioHeading(title, Command("К монтажу", close));
-        var footer = VStack.Create().Configure(stack => stack.Spacing = 6).WithChildren(_status,
-            new StudioHeading(HStack.Create().Configure(row => row.Spacing = 8).WithChildren(
+        var footer = new VStack().Configure(stack => stack.Spacing = 6).WithChildren(_status,
+            new StudioHeading(new HStack().Configure(row => row.Spacing = 8).WithChildren(
                 _play, _previous, _next, _position, _seek), _frame));
         SetContent(new PreviewLayout(header, new PreviewSurface(_picture), footer));
         model.Open();
@@ -53,7 +56,7 @@ internal sealed class RenderedReviewPanel : Border, IUiFrameParticipant
         if (_model.Poll(elapsed)) Refresh();
     }
 
-    private Button Command(string name, Action execute) => Button.Simple(name).OnClick(() =>
+    private Button Command(string name, Action execute) => new Button(name).OnClick(() =>
     {
         execute();
         if (!IsDisposed) Refresh();

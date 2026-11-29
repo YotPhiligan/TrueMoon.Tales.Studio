@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Input;
 using TrueMoon.Dependencies;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Editing;
@@ -181,7 +182,7 @@ public sealed class BackendTrimRasterTests
     }
 
     private static RasterWindow<SceneView> Host(BackendTrimFixture fixture, string name, float scale = 1) =>
-        new(fixture.Media.App.Services.Resolve<IFactory<SceneView>>()!.Create()!, name, 1280, 820, scale);
+        new(Assert.IsType<SceneView>(fixture.Media.App.Services.Resolve<IFactory<ISceneView>>()!.Create()!), name, 1280, 820, scale);
     private static SceneStrip Strip(RasterWindow<SceneView> host) => Assert.Single(RasterWindow<SceneView>.Walk(host.Window).OfType<SceneStrip>());
     private static Button Play(RasterWindow<SceneView> host) => Assert.Single(RasterWindow<SceneView>.Walk(host.Window.Preview).OfType<Button>(), row =>
         row.AccessibleName?.Contains("Воспроизвести монтажный клип") == true || row.AccessibleName?.Contains("Приостановить просмотр") == true);

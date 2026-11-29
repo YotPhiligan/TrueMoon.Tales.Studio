@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Painting;
 using TrueMoon.Tales.Studio.Configuration;
 using TrueMoon.Tales.Studio.Editing;
 using TrueMoon.Tales.Studio.Infrastructure;
@@ -106,6 +107,6 @@ internal sealed class HeadlessSurface : IUiRenderSurface, ITextLayoutService
     public Size Measure(string text, float fontSize, string fontFamily) => new(text.Length * fontSize * .52f, fontSize * 1.3f);
     public void VerifyAvailable() { }
     public void Resize(UiViewport viewport) { }
-    public void Render(Element root, UiViewport viewport) { }
+    public void Render(Element root, UiViewport viewport, UiPresenters? presenters = null) { }
     public void Dispose() { }
 }

@@ -2,6 +2,9 @@ using SkiaSharp;
 using System.Text.Json;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Views;
+using TrueMoon.Argentis.Windows;
 using TrueMoon.Tales.Studio.Tests.Support;
 using Xunit;
 
@@ -138,7 +141,7 @@ public sealed class RasterHostTests
     {
         internal TestWindow()
         {
-            Content(null, _ => Text.Plain("Тест окна — Ёж перед рассветом"));
+            Content(null, ui => ui.Text("Тест окна — Ёж перед рассветом").Element);
         }
     }
 }

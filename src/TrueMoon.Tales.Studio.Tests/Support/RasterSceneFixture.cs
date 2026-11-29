@@ -1,5 +1,6 @@
 using SkiaSharp;
 using TrueMoon;
+using TrueMoon.Argentis.Input;
 using TrueMoon.Cobalt;
 using TrueMoon.Dependencies;
 using TrueMoon.Tales.Studio.Configuration;
@@ -31,7 +32,7 @@ internal sealed class RasterSceneFixture : IDisposable
         {
             Assert.IsType<CobaltServiceResolver>(_app.Services);
             Model = _app.Services.Resolve<SceneViewModel>()!;
-            var view = _app.Services.Resolve<IFactory<SceneView>>()!.Create()!;
+            var view = Assert.IsType<SceneView>(_app.Services.Resolve<IFactory<ISceneView>>()!.Create()!);
             Host = new(view, scenario, 1280, 820, scale);
             Host.PumpUntil(() => Model.Loaded && Model.Idle);
             Strip = Assert.Single(RasterWindow<SceneView>.Walk(view).OfType<SceneStrip>());
@@ -46,8 +47,8 @@ internal sealed class RasterSceneFixture : IDisposable
         var clip = Strip.ClipBounds;
         var x = clip.X + clip.Width / 2; var y = clip.Y + clip.Height / 2;
         var target = x + Strip.Bounds.Width * 2 / Model.Scene!.Segment.DurationFrames;
-        Assert.True(Host.Input(new(TrueMoon.Argentis.InputKind.PointerDown, x, y)).PointerCaptured);
-        Host.Input(new(TrueMoon.Argentis.InputKind.PointerMove, target, y));
+        Assert.True(Host.Input(new(InputKind.PointerDown, x, y)).PointerCaptured);
+        Host.Input(new(InputKind.PointerMove, target, y));
         Assert.True(Model.Moving);
         Assert.Equal(2, Model.TimelineStart);
         return (x, y, target);

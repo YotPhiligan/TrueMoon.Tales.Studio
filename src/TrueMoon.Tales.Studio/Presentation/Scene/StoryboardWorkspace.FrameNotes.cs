@@ -1,5 +1,8 @@
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Styling;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Presentation.Shell;
 
@@ -31,7 +34,7 @@ internal sealed partial class StoryboardWorkspace
         _cancelFrameNote = Command("Отменить замечание", CancelFrameNote);
         _jumpFrameNote = Command("К кадру на шкале", JumpToNote);
         return Stack(_notePosition, _noteStatus, Row(_editFrameNote, _saveFrameNote, _cancelFrameNote, _jumpFrameNote),
-            _noteSurface, Text.Plain(_noteText.AccessibleName), _noteText).Configure(stack => stack.IsVisible = false);
+            _noteSurface, new Text(_noteText.AccessibleName), _noteText).Configure(stack => stack.IsVisible = false);
     }
 
     private void ToggleFrameNotes()

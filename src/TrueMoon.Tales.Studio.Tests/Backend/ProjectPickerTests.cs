@@ -4,6 +4,10 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using TrueMoon.Alloy.Hosting;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Windows;
+using TrueMoon.Alloy.Runtime;
 using TrueMoon.Dependencies;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Backend.Export;
@@ -15,6 +19,7 @@ using TrueMoon.Tales.Studio.Presentation;
 using TrueMoon.Tales.Studio.Presentation.Project;
 using TrueMoon.Tales.Studio.Presentation.Projects;
 using TrueMoon.Tales.Studio.Presentation.Scene;
+using TrueMoon.Tales.Studio.Presentation.Shell;
 using TrueMoon.Tales.Studio.Tests.Persistence;
 using TrueMoon.Tales.Studio.Tests.Support;
 using Xunit;
@@ -122,7 +127,7 @@ public sealed class ProjectPickerTests
     public void EmptyPicker_RendersAndAllowsRefresh()
     {
         using var files = new PickerFixture();
-        using var host = new RasterWindow<ProjectPickerView>(new(files.Catalog, _ => throw new InvalidOperationException()),
+        using var host = new RasterWindow<ProjectPickerView>(CreatePicker(new(files.Catalog, _ => throw new InvalidOperationException())),
             "picker-empty", 740, 480);
         host.PumpUntil(() => host.Window.RefreshButton.IsEnabled);
         Assert.Empty(host.Window.Rows);
@@ -170,7 +175,7 @@ public sealed class ProjectPickerTests
         Assert.True(entered);
         Assert.Equal(config, StudioStartup.DefaultConfig(null, files.Root, personal));
         Assert.Equal((null, null), await ProjectPickerApplication.PrepareEmptyWorkspaceAsync(catalog, token));
-        using var picker = new RasterWindow<ProjectPickerView>(new(catalog, _ => throw new InvalidOperationException()), "startup-recents", 740, 480);
+        using var picker = new RasterWindow<ProjectPickerView>(CreatePicker(new(catalog, _ => throw new InvalidOperationException())), "startup-recents", 740, 480);
         picker.PumpUntil(() => picker.Window.RefreshButton.IsEnabled);
         var recent = Assert.Single(picker.Window.Rows).Entry;
         Assert.True(recent.Recent);
@@ -210,7 +215,7 @@ public sealed class ProjectPickerTests
         var path = await files.ProjectAsync(id, migrate: migrated);
         var before = files.Snapshot([path]);
         ProjectEntry? selection = null;
-        using (var host = new RasterWindow<ProjectPickerView>(new(files.Catalog, entry => selection = entry), "picker-read-only", 1000, 720))
+        using (var host = new RasterWindow<ProjectPickerView>(CreatePicker(new(files.Catalog, entry => selection = entry)), "picker-read-only", 1000, 720))
         {
             host.PumpUntil(() => host.Window.RefreshButton.IsEnabled);
             var row = Assert.Single(host.Window.Rows);
@@ -237,7 +242,7 @@ public sealed class ProjectPickerTests
         {
             var services = app.Services;
             Assert.False(services.Resolve<BackendOptions>()!.WriteEnabled);
-            var window = services.Resolve<IFactory<ProjectPreviewView>>()!.Create()!;
+            var window = Assert.IsType<ProjectPreviewView>(services.Resolve<IFactory<IProjectPreviewView>>()!.Create());
             using var view = new RasterWindow<ProjectPreviewView>(window, "read-only-project", 1000, 720);
             view.PumpUntil(() => window.ReloadButton.IsEnabled);
             Assert.Equal(selected.Name, window.ProjectTitle.Value);
@@ -285,7 +290,7 @@ public sealed class ProjectPickerTests
                 sessions.Add(options.Action);
                 if (!options.WriteEnabled)
                 {
-                    var view = services.Resolve<IFactory<ProjectPreviewView>>()!.Create()!;
+                    var view = Assert.IsType<ProjectPreviewView>(services.Resolve<IFactory<IProjectPreviewView>>()!.Create());
                     using var host = new RasterWindow<ProjectPreviewView>(view, "upgrade-from-viewer", 1000, 720);
                     host.PumpUntil(() => view.UpgradeButton.IsVisible && view.UpgradeButton.IsEnabled);
                     reader = Assert.IsType<BackendProcess>(services.Resolve<BackendProcessFactory>()!.Owned);
@@ -311,7 +316,7 @@ public sealed class ProjectPickerTests
                 Assert.False(reader.IsAlive);
                 if (blockEditor)
                 {
-                    var view = services.Resolve<IFactory<SceneView>>()!.Create()!;
+                    var view = Assert.IsType<SceneView>(services.Resolve<IFactory<ISceneView>>()!.Create());
                     using var host = new RasterWindow<SceneView>(view, "upgrade-editor-busy", 1160, 760);
                     host.PumpUntil(() => services.Resolve<SceneViewModel>()!.HasError, TimeSpan.FromSeconds(16));
                 }
@@ -360,7 +365,7 @@ public sealed class ProjectPickerTests
             calls++;
             var services = app.Services;
             Assert.False(services.Resolve<BackendOptions>()!.WriteEnabled);
-            var view = services.Resolve<IFactory<ProjectPreviewView>>()!.Create()!;
+            var view = Assert.IsType<ProjectPreviewView>(services.Resolve<IFactory<IProjectPreviewView>>()!.Create());
             using var host = new RasterWindow<ProjectPreviewView>(view, "upgrade-rejected", 1000, 720);
             host.PumpUntil(() => view.UpgradeButton.IsVisible && view.UpgradeButton.IsEnabled);
             host.Click(view.UpgradeButton);
@@ -392,7 +397,7 @@ public sealed class ProjectPickerTests
         if (namedFile) File.Move(PickerFixture.FileAt(path), location);
         var before = files.Snapshot([path]);
         ProjectEntry? selection = null;
-        using (var host = new RasterWindow<ProjectPickerView>(new(files.Catalog, entry => selection = entry), "picker-open-folder", 740, 480, 1.5f))
+        using (var host = new RasterWindow<ProjectPickerView>(CreatePicker(new(files.Catalog, entry => selection = entry)), "picker-open-folder", 740, 480, 1.5f))
         {
             host.PumpUntil(() => host.Window.OpenExistingButton.IsEnabled);
             Assert.Empty(host.Window.Rows);
@@ -416,7 +421,7 @@ public sealed class ProjectPickerTests
             var services = app.Services;
             Assert.False(services.Resolve<BackendOptions>()!.WriteEnabled);
             Assert.Equal(namedFile ? "Клэр.STUDIO" : null, services.Resolve<BackendOptions>()!.ProjectFileName);
-            var window = services.Resolve<IFactory<ProjectPreviewView>>()!.Create()!;
+            var window = Assert.IsType<ProjectPreviewView>(services.Resolve<IFactory<IProjectPreviewView>>()!.Create());
             using var host = new RasterWindow<ProjectPreviewView>(window, "picker-open-folder-read-only", 1000, 720);
             host.PumpUntil(() => window.ReloadButton.IsEnabled);
             Assert.Equal(selected.Name, window.ProjectTitle.Value);
@@ -445,7 +450,7 @@ public sealed class ProjectPickerTests
         var secondLocation = PickerFixture.FileAt(duplicate, legacy: true);
         Directory.CreateDirectory(Path.GetDirectoryName(secondLocation)!);
         File.Copy(PickerFixture.FileAt(duplicate), secondLocation);
-        using var host = new RasterWindow<ProjectPickerView>(new(files.Catalog, _ => throw new InvalidOperationException("Unexpected open")),
+        using var host = new RasterWindow<ProjectPickerView>(CreatePicker(new(files.Catalog, _ => throw new InvalidOperationException("Unexpected open"))),
             "picker-open-folder-errors", 740, 480);
         host.PumpUntil(() => host.Window.OpenExistingButton.IsEnabled);
         host.Click(host.Window.OpenExistingButton);
@@ -484,7 +489,7 @@ public sealed class ProjectPickerTests
         await files.ProjectAsync("next", location: nextRoot);
         var configBefore = File.ReadAllText(files.Catalog.ConfigPath);
 
-        using (var host = new RasterWindow<ProjectPickerView>(new(files.Catalog, _ => throw new InvalidOperationException("Unexpected open")),
+        using (var host = new RasterWindow<ProjectPickerView>(CreatePicker(new(files.Catalog, _ => throw new InvalidOperationException("Unexpected open"))),
             "picker-projects-folder", 740, 480, 1.5f))
         {
             host.PumpUntil(() => host.Window.ProjectsFolderButton.IsEnabled);
@@ -526,7 +531,7 @@ public sealed class ProjectPickerTests
         var external = Directory.CreateDirectory(Path.Combine(files.Root, "External")).FullName;
         var config = files.Catalog.ConfigPath;
         var original = File.ReadAllText(config);
-        using var host = new RasterWindow<ProjectPickerView>(new(files.Catalog, _ => throw new InvalidOperationException("Unexpected open")),
+        using var host = new RasterWindow<ProjectPickerView>(CreatePicker(new(files.Catalog, _ => throw new InvalidOperationException("Unexpected open"))),
             "picker-projects-folder-errors", 740, 480);
         host.PumpUntil(() => host.Window.ProjectsFolderButton.IsEnabled);
         host.Click(host.Window.ProjectsFolderButton);
@@ -589,7 +594,7 @@ public sealed class ProjectPickerTests
         var second = await files.ProjectAsync("alpha");
         var activeJob = files.Export(second, "running");
         var original = File.ReadAllBytes(PickerFixture.FileAt(legacy));
-        var workspace = new StudioWorkspaceWindow(files.Catalog, openEmptyWorkspace: false, preferences: null, BackendWriteFixture.Executable());
+        var workspace = CreateWorkspace(files.Catalog, openEmptyWorkspace: false);
         using var host = new RasterWindow<StudioWorkspaceWindow>(workspace, "workspace-single-window", 1280, 820,
             createFrame: CreateWorkspaceFrame);
         var sessionRoot = Assert.IsType<WindowFrame>(host.Session.Root);
@@ -620,7 +625,10 @@ public sealed class ProjectPickerTests
             Assert.True(preview.IsDisposed);
             Assert.False(reader.IsAlive);
             Assert.True(sessionRoot.TitleBarOverContent);
-            Assert.IsType<TrueMoon.Tales.Studio.Presentation.Shell.StudioTitleBar>(sessionRoot.DefaultTitleBar!.HeaderContent);
+            var firstHeader = Assert.IsType<StudioTitleBar>(sessionRoot.DefaultTitleBar!.HeaderContent);
+            var firstModel = firstEditor.DataContext;
+            Assert.Same(firstModel, firstHeader.DataContext);
+            Assert.Equal(workspace.Title, firstHeader.Caption.Value);
             var writer = Assert.IsType<BackendProcess>(workspace.ProjectApp!.Services.Resolve<BackendProcessFactory>()!.Owned);
             Assert.Throws<ProjectStoreBusyException>(() => ProjectWriterLease.Acquire(files.Storage(legacy)));
             host.Capture("editor", new { mode = "editor", revision = 12 });
@@ -628,6 +636,9 @@ public sealed class ProjectPickerTests
             host.PumpUntil(() => workspace.Child is ProjectPickerView { OpenExistingButton.IsEnabled: true }, TimeSpan.FromSeconds(20));
             Assert.True(firstEditor.IsDisposed);
             Assert.False(writer.IsAlive);
+            Assert.True(firstHeader.IsDisposed);
+            Assert.Null(workspace.DataContext);
+            Assert.Equal("Проекты · TrueMoon Tales Studio", workspace.Title);
             Assert.Null(sessionRoot.DefaultTitleBar.HeaderContent);
             using (ProjectWriterLease.Acquire(files.Storage(legacy))) { }
             var history = Assert.Single(Directory.GetFiles(Path.Combine(legacy, "Production", "History"), "*.json"));
@@ -637,6 +648,11 @@ public sealed class ProjectPickerTests
 
             Select("alpha");
             var secondEditor = WaitForEditor(12);
+            var secondHeader = Assert.IsType<StudioTitleBar>(sessionRoot.DefaultTitleBar.HeaderContent);
+            Assert.NotSame(firstModel, secondHeader.DataContext);
+            Assert.Same(secondEditor.DataContext, secondHeader.DataContext);
+            Assert.Equal("Одинаковое название · Tales Studio", secondHeader.Caption.Value);
+            Assert.Equal(secondHeader.Caption.Value, workspace.Title);
             var next = Assert.IsType<BackendProcess>(workspace.ProjectApp!.Services.Resolve<BackendProcessFactory>()!.Owned);
             Assert.Throws<ProjectStoreBusyException>(() => ProjectWriterLease.Acquire(files.Storage(second)));
             host.Click(ButtonAt(secondEditor.Heading, "Экспорт MP4"));
@@ -696,7 +712,7 @@ public sealed class ProjectPickerTests
     public async Task Workspace_OpensDefaultEmptyEditorAndReleasesWriterOnWindowClose()
     {
         using var files = new PickerFixture(canCreate: true);
-        var workspace = new StudioWorkspaceWindow(files.Catalog, openEmptyWorkspace: true, preferences: null, BackendWriteFixture.Executable());
+        var workspace = CreateWorkspace(files.Catalog, openEmptyWorkspace: true);
         using var host = new RasterWindow<StudioWorkspaceWindow>(workspace, "workspace-empty-start", 1280, 820,
             createFrame: CreateWorkspaceFrame);
         BackendProcess? process = null;
@@ -709,6 +725,7 @@ public sealed class ProjectPickerTests
             process = Assert.IsType<BackendProcess>(services.Resolve<BackendProcessFactory>()!.Owned);
             directory = services.Resolve<BackendOptions>()!.ProjectDirectory;
             Assert.Equal("Без названия", services.Resolve<SceneViewModel>()!.EmptyProject!.Name);
+            Assert.Equal("Без названия · Tales Studio", workspace.Title);
             Assert.True(File.Exists(Path.Combine(directory, ProjectStore.DefaultProjectFileName)));
             Assert.Throws<ProjectStoreBusyException>(() => ProjectWriterLease.Acquire(files.Storage(directory)));
             Assert.True(await workspace.RequestCloseAsync());
@@ -803,7 +820,7 @@ public sealed class ProjectPickerTests
         files.Registry();
         var registry = Hash(File.ReadAllBytes(files.RegistryPath));
         ProjectEntry? selection = null;
-        using (var host = new RasterWindow<ProjectPickerView>(new(files.Catalog, item => selection = item), "create-project", 740, 480, 1.5f))
+        using (var host = new RasterWindow<ProjectPickerView>(CreatePicker(new(files.Catalog, item => selection = item)), "create-project", 740, 480, 1.5f))
         {
             host.PumpUntil(() => host.Window.NewButton.IsEnabled);
             host.Click(host.Window.NewButton);
@@ -942,8 +959,8 @@ public sealed class ProjectPickerTests
         Assert.Equal(pendingJson, File.ReadAllBytes(PickerFixture.FileAt(pending)));
         File.WriteAllBytes(journal, originalJournal);
 
-        using (var host = new RasterWindow<ProjectPickerView>(new(files.Catalog, _ => throw new InvalidOperationException(),
-            maintain: (entry, token) => files.Catalog.MaintainAsync(entry, token, BackendWriteFixture.Executable())), "project-maintenance", 1000, 720))
+        using (var host = new RasterWindow<ProjectPickerView>(CreatePicker(new(files.Catalog, _ => throw new InvalidOperationException(),
+            Maintain: (entry, token) => files.Catalog.MaintainAsync(entry, token, BackendWriteFixture.Executable()))), "project-maintenance", 1000, 720))
         {
             host.PumpUntil(() => host.Window.RefreshButton.IsEnabled);
             host.Click(Find(host, "schema1").Button);
@@ -1016,7 +1033,7 @@ public sealed class ProjectPickerTests
             Assert.Contains("другой сессии", busy);
         }
         Assert.False(Directory.Exists(files.State));
-        using (var returned = new RasterWindow<ProjectPickerView>(new(files.Catalog, _ => { }, selected, busy), "picker-error", 1000, 720))
+        using (var returned = new RasterWindow<ProjectPickerView>(CreatePicker(new(files.Catalog, _ => { }, selected, busy)), "picker-error", 1000, 720))
         {
             returned.PumpUntil(() => returned.Window.RefreshButton.IsEnabled);
             Assert.Equal(busy, returned.Window.Status);
@@ -1039,7 +1056,7 @@ public sealed class ProjectPickerTests
     private static ProjectEntry Pick(PickerFixture files, string id, bool keyboard, ProjectEntry? previous = null)
     {
         ProjectEntry? selection = null;
-        using var host = new RasterWindow<ProjectPickerView>(new(files.Catalog, row => selection = row, previous),
+        using var host = new RasterWindow<ProjectPickerView>(CreatePicker(new(files.Catalog, row => selection = row, previous)),
             "picker-" + id, 1000, 720);
         host.PumpUntil(() => host.Window.RefreshButton.IsEnabled);
         var row = Assert.Single(host.Window.Rows, row => row.Entry.Id == id);
@@ -1082,13 +1099,20 @@ public sealed class ProjectPickerTests
         return true;
     }
 
+    private static ProjectPickerView CreatePicker(ProjectPickerArguments arguments) =>
+        Assert.IsType<ProjectPickerView>(new ProjectPickerViewFactory().Create(arguments));
+
+    private static StudioWorkspaceWindow CreateWorkspace(ProjectCatalog catalog, bool openEmptyWorkspace) =>
+        Assert.IsType<StudioWorkspaceWindow>(new StudioWorkspaceWindowFactory(new ProjectPickerViewFactory())
+            .Create(new(catalog, openEmptyWorkspace, Preferences: null, ExecutablePath: BackendWriteFixture.Executable())));
+
     private static void RasterEditor(IApp app, Action<IServiceProvider, RasterWindow<SceneView>> exercise, bool expectWarning = false)
     {
         var services = app.Services;
         var model = services.Resolve<SceneViewModel>()!;
-        var window = services.Resolve<IFactory<SceneView>>()!.Create()!;
+        var window = Assert.IsType<SceneView>(services.Resolve<IFactory<ISceneView>>()!.Create());
         var closeRequested = false;
-        using var title = window.CreateTitleBar(() => closeRequested = true);
+        using var title = Assert.IsType<StudioTitleBar>(window.CreateTitleBar(() => closeRequested = true));
         using var host = new RasterWindow<SceneView>(window, "picker-editor", 1160, 760);
         host.PumpUntil(() => model.ProjectReady || model.HasError, TimeSpan.FromSeconds(18));
         if (model.ProjectReady)

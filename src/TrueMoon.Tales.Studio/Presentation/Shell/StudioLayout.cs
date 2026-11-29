@@ -1,4 +1,6 @@
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Painting;
 using TrueMoon.Tales.Studio.Media;
 using TrueMoon.Tales.Studio.Presentation;
 

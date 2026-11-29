@@ -1,6 +1,11 @@
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Styling;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Contracts.Projects;
 using TrueMoon.Tales.Studio.Presentation.Scene;
@@ -74,7 +79,7 @@ internal sealed partial class ScenarioWorkspace : Border, IUiFrameParticipant
         {
             var clipId = Clip!.Id;
             var take = Take!;
-            Form("Назначить дубль клипу", [Text.Plain($"Выбран дубль «{BackendScenarioEdit.TakeDisplayName(take)}». Монтажный участок сохранится.")],
+            Form("Назначить дубль клипу", [new Text($"Выбран дубль «{BackendScenarioEdit.TakeDisplayName(take)}». Монтажный участок сохранится.")],
                 () => new AssignTake(clipId, take.Id));
         });
         _import = ButtonFor("Новый источник", () => ImportForm(null));
@@ -95,16 +100,16 @@ internal sealed partial class ScenarioWorkspace : Border, IUiFrameParticipant
         var find = ButtonFor("Найти", () => { _query = _search.Value.Trim(); RefreshLists(); });
         _library = Stack(new StudioHeading(_search, find), Row(_import, _addTake),
             _sources, Caption("Дубли источника"), _sourceInfo, _takes, Row(_relink, _removeTake), CreateTakePairPanel(), CreateTransferPanel(),
-            new StudioHeading(Text.Plain("Кадр дубля"), _previewFrame), Row(_frameA, _frameB, CreateProxyToggle()), CreateProxyPanel(),
+            new StudioHeading(new Text("Кадр дубля"), _previewFrame), Row(_frameA, _frameB, CreateProxyToggle()), CreateProxyPanel(),
             new FramePair(_first.Content, _second.Content));
         _browser = new SplitView { Orientation = SplitOrientation.Horizontal, FirstPaneSize = 420 };
         _browser.FirstPane.MinWidth = 320; _browser.SecondPane.MinWidth = 340;
         _browser.Divider.AccessibleName = "Ширина сценария";
-        _browser.FirstPane.SetContent(ScrollViewer.Create().Content(Inset(story)));
+        _browser.FirstPane.SetContent(new ScrollViewer().Content(Inset(story)));
         var references = CreateReferencePane();
         var dependencies = CreateDependenciesPane();
         _browser.SecondPane.SetContent(new WorkspaceLayout(Inset(Row(_chapterTab, _libraryTab, _referenceTab)),
-            ScrollViewer.Create().Content(Inset(Stack(_chapterDetails, _library, references, dependencies))), new Text { IsVisible = false }));
+            new ScrollViewer().Content(Inset(Stack(_chapterDetails, _library, references, dependencies))), new Text { IsVisible = false }));
         _body.SetContent(_browser);
         _title.FontSize = 22;
         SetContent(new WorkspaceLayout(new StudioHeading(_title, Row(_dependenciesTab, _back)), _body,
@@ -474,13 +479,13 @@ internal sealed partial class ScenarioWorkspace : Border, IUiFrameParticipant
         base.Dispose();
     }
 
-    private static Button ButtonFor(string label, Action click) => Button.Simple(label).OnClick(click);
-    private static VStack Stack(params Element[] children) => VStack.Create().Configure(stack => stack.Spacing = 8).WithChildren(children);
-    private static HStack Row(params Element[] children) => HStack.Create().Configure(stack => stack.Spacing = 8).WithChildren(children);
-    private static Border Inset(Element child) => Border.Create().Configure(border => border.Padding = new Thickness(12)).Content(child);
+    private static Button ButtonFor(string label, Action click) => new Button(label).OnClick(click);
+    private static VStack Stack(params Element[] children) => new VStack().Configure(stack => stack.Spacing = 8).WithChildren(children);
+    private static HStack Row(params Element[] children) => new HStack().Configure(stack => stack.Spacing = 8).WithChildren(children);
+    private static Border Inset(Element child) => new Border().Configure(border => border.Padding = new Thickness(12)).Content(child);
     private static Text Caption(string label)
     {
-        var text = Text.Plain(label); text.FontSize = 17; return text;
+        var text = new Text(label); text.FontSize = 17; return text;
     }
 
     private sealed class FrameSlot
@@ -493,7 +498,7 @@ internal sealed partial class ScenarioWorkspace : Border, IUiFrameParticipant
         internal FrameSlot(string name)
         {
             _name = name;
-            _title = Text.Plain("");
+            _title = new Text("");
             Content = Stack(_title, new PreviewSurface(_view) { Height = 130 });
             Content.IsVisible = false;
         }

@@ -1,6 +1,13 @@
 using TrueMoon;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Menus;
+using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Styling;
+using TrueMoon.Argentis.Views;
+using TrueMoon.Argentis.Windows;
 using TrueMoon.Tales.Studio.Media;
 using TrueMoon.Tales.Studio.Models;
 using TrueMoon.Tales.Studio.Presentation;
@@ -11,7 +18,13 @@ using TrueMoon.Tales.Studio.Configuration;
 
 namespace TrueMoon.Tales.Studio.Presentation.Scene;
 
-internal sealed class SceneView : View<SceneViewModel>, IUiFrameParticipant, IUiInputObserver
+internal interface ISceneView : IView<ISceneViewModel>
+{
+    IStudioTitleBar CreateTitleBar(Action requestClose);
+    bool ConfirmClose(WindowCloseReason reason, Action? resume = null);
+}
+
+internal sealed class SceneView : View<ISceneViewModel>, ISceneView, IUiFrameParticipant, IUiInputObserver
 {
     internal static readonly ViewStyleRole<Border> PaneRole = new("studio.pane");
     internal static readonly ViewStyleRole<Text> CaptionRole = new("studio.caption");
@@ -38,7 +51,7 @@ internal sealed class SceneView : View<SceneViewModel>, IUiFrameParticipant, IUi
     private readonly Button? _storyboardButton;
     private StoryboardWorkspace? _storyboard;
     private Action<string?>? _initialOpen;
-    private readonly IFactory<StudioTitleBar, StudioTitleBarArguments> _headers;
+    private readonly IFactory<IStudioTitleBar, StudioTitleBarArguments> _headers;
     private readonly StudioCommands _commands;
     private readonly StudioPanelState _panels = new() { WideTimeline = true };
     private readonly Text _project = new("Открытие проекта…"), _mode = new(), _take = new(), _frame = new();
@@ -50,7 +63,7 @@ internal sealed class SceneView : View<SceneViewModel>, IUiFrameParticipant, IUi
     private bool _openExport;
     private readonly Text _status = new(), _revision = new(), _edit = new(), _sourceStart = new(), _sourceEnd = new(), _duration = new();
     private readonly Text _savedRange = new(), _editProblem = new();
-    private readonly VStack _takes = VStack.Create(), _clips = VStack.Create();
+    private readonly VStack _takes = new VStack(), _clips = new VStack();
     private readonly Dictionary<string, Button> _takeButtons = [], _clipButtons = [];
     private readonly Dictionary<Button, StudioCommand> _buttons = [];
     private readonly Image _preview = new();
@@ -60,7 +73,7 @@ internal sealed class SceneView : View<SceneViewModel>, IUiFrameParticipant, IUi
     private byte[]? _pixels;
     private SkiaImageSource? _image;
     private SceneSnapshot? _shownScene;
-    private StudioTitleBar? _header;
+    private IStudioTitleBar? _header;
     private Action? _requestClose;
     private Action? _resumeClose;
     private bool _closePrompt, _closeAfterSave, _contextMenu, _exportClosePrompt, _confirmExportClose;
@@ -78,7 +91,7 @@ internal sealed class SceneView : View<SceneViewModel>, IUiFrameParticipant, IUi
     internal Text StatusText => _status;
     internal Text ProjectTitle => _project;
 
-    public SceneView(SceneViewModel model, IViewStyle<SceneView> style, IFactory<StudioTitleBar, StudioTitleBarArguments> headers,
+    public SceneView(SceneViewModel model, IViewStyle<SceneView> style, IFactory<IStudioTitleBar, StudioTitleBarArguments> headers,
         SceneExport? export = null, Action<string?>? initialOpen = null, ScenarioWorkspace? scenario = null, BackendConnection? backend = null,
         StudioUiPreferences? preferences = null)
     {
@@ -89,58 +102,58 @@ internal sealed class SceneView : View<SceneViewModel>, IUiFrameParticipant, IUi
         _exportButton = Command("Экспорт MP4", StudioCommand.Export);
         _exportButton.Tone = ControlTone.Accent;
         _exportButton.IsVisible = _export is not null;
-        Heading = new StudioHeading(_project, HStack.Create().Configure(x => x.Spacing = 8).WithChildren(_mode, _exportButton));
+        Heading = new StudioHeading(_project, new HStack().Configure(x => x.Spacing = 8).WithChildren(_mode, _exportButton));
         var navigation = new List<Element>();
         if (_scenario is not null)
         {
-            _scenarioButton = Button.Simple("Сценарий и материалы").WithRole(CommandRole).OnClick(OpenScenario);
+            _scenarioButton = new Button("Сценарий и материалы").WithRole(CommandRole).OnClick(OpenScenario);
             _scenario.ReturnToMontage = ReturnToMontage;
             navigation.Add(_scenarioButton);
             if (backend is not null)
             {
-                _storyboardButton = Button.Simple("Раскадровка").WithRole(CommandRole).OnClick(() => OpenStoryboard());
+                _storyboardButton = new Button("Раскадровка").WithRole(CommandRole).OnClick(() => OpenStoryboard());
                 navigation.Add(_storyboardButton);
             }
         }
-        navigation.AddRange([_clips, Text.Plain("Дубли клипа").WithRole(CaptionRole), _takes]);
+        navigation.AddRange([_clips, new Text("Дубли клипа").WithRole(CaptionRole), _takes]);
         Navigation = Pane("Клипы проекта", navigation.ToArray());
         _previewSurface = new(_preview);
         _play = Command("Старт", StudioCommand.PlayPause);
         _previewMontage = Command("Монтаж", StudioCommand.PreviewMontage);
         _previewSource = Command("Исходник", StudioCommand.PreviewSource);
-        var modes = HStack.Create().Configure(x => x.Spacing = 6).WithChildren(_previewMontage, _previewSource);
+        var modes = new HStack().Configure(x => x.Spacing = 6).WithChildren(_previewMontage, _previewSource);
         if (backend is not null)
         {
-            _workingButton = Button.Simple("Рабочий просмотр").WithRole(CommandRole).OnClick(OpenWorkingReview);
+            _workingButton = new Button("Рабочий просмотр").WithRole(CommandRole).OnClick(OpenWorkingReview);
             modes.Add(_workingButton);
-            _animaticButton = Button.Simple("Аниматик").WithRole(CommandRole).OnClick(OpenAnimatic);
+            _animaticButton = new Button("Аниматик").WithRole(CommandRole).OnClick(OpenAnimatic);
             modes.Add(_animaticButton);
         }
         Preview = new PreviewLayout(Stack(new StudioHeading(modes, _take)),
-            _previewSurface, Stack(new StudioHeading(_frame, _play), HStack.Create().Configure(x => x.Spacing = 6).WithChildren(
+            _previewSurface, Stack(new StudioHeading(_frame, _play), new HStack().Configure(x => x.Spacing = 6).WithChildren(
                 Command("К началу", StudioCommand.ReturnToClip), Command("Пред. кадр", StudioCommand.Previous),
                 Command("След. кадр", StudioCommand.Next), Command("К концу", StudioCommand.End))));
         SaveButton = Command("Сохранить обрезку", StudioCommand.Save);
         _montageTools = model.SupportsMontageEdits ? new(model, Refresh) : null;
-        Inspector = Border.Create().WithRole(PaneRole).Content(new InspectorLayout(
-            Stack(Text.Plain("Монтажный клип").WithRole(CaptionRole), _edit),
-            ScrollViewer.Create().Content(Stack([
+        Inspector = new Border().WithRole(PaneRole).Content(new InspectorLayout(
+            Stack(new Text("Монтажный клип").WithRole(CaptionRole), _edit),
+            new ScrollViewer().Content(Stack([
                 _savedRange.WithRole(MutedRole), _editProblem,
-                Text.Plain("Вход · кадры источника").WithRole(MutedRole), ValueBox(_sourceStart), Command("Начало по кадру", StudioCommand.SetStart),
-                Text.Plain("Выход · не включается").WithRole(MutedRole), ValueBox(_sourceEnd), Command("Конец после кадра", StudioCommand.SetEnd),
-                Text.Plain("Длина на шкале").WithRole(MutedRole), _duration,
+                new Text("Вход · кадры источника").WithRole(MutedRole), ValueBox(_sourceStart), Command("Начало по кадру", StudioCommand.SetStart),
+                new Text("Выход · не включается").WithRole(MutedRole), ValueBox(_sourceEnd), Command("Конец после кадра", StudioCommand.SetEnd),
+                new Text("Длина на шкале").WithRole(MutedRole), _duration,
                 .. (_montageTools is null ? Array.Empty<Element>() : new Element[] { _montageTools })])),
             Stack(SaveButton, Command("Отменить черновик", StudioCommand.Cancel))));
         _strip = new(model, Refresh, OpenTrack) { AccessibleName = "Линейка — перемотка; тело клипа — перенос; края — обрезка; Escape — отмена" };
         _timelineWidth = Command("Компактно", StudioCommand.WideTimeline);
-        var timelineActions = HStack.Create().Configure(row => row.Spacing = 6);
-        var timelineTitle = HStack.Create().Configure(row => row.Spacing = 8).WithChildren(_timelineCaption.WithRole(CaptionRole));
+        var timelineActions = new HStack().Configure(row => row.Spacing = 6);
+        var timelineTitle = new HStack().Configure(row => row.Spacing = 8).WithChildren(_timelineCaption.WithRole(CaptionRole));
         if (backend is not null)
         {
-            _tracksButton = Button.Simple("Дорожки").WithRole(CommandRole).OnClick(() => OpenTrack(null));
+            _tracksButton = new Button("Дорожки").WithRole(CommandRole).OnClick(() => OpenTrack(null));
             timelineActions.Add(_tracksButton);
             _readiness = new(model, backend, OpenReadinessIssue, Refresh);
-            _readinessButton = Button.Simple("Проблемы").WithRole(CommandRole).OnClick(() =>
+            _readinessButton = new Button("Проблемы").WithRole(CommandRole).OnClick(() =>
             {
                 _readiness.Toggle();
                 Refresh();
@@ -149,27 +162,28 @@ internal sealed class SceneView : View<SceneViewModel>, IUiFrameParticipant, IUi
         }
         timelineActions.Add(_timelineWidth);
         Timeline = new TimelineLayout(new StudioHeading(timelineTitle, timelineActions), _strip, _readiness);
-        var footerActions = HStack.Create().Configure(x => x.Spacing = 12).WithChildren(_revision);
+        var footerActions = new HStack().Configure(x => x.Spacing = 12).WithChildren(_revision);
         if (initialOpen is not null) footerActions.Items.Add(Command("К проектам", StudioCommand.Close));
         Footer = new StudioHeading(_status, footerActions);
-        _draftCloseNotice = Stack(Text.Plain("Есть черновик обрезки. Сохранить перед закрытием?"),
-            HStack.Create().Configure(x => x.Spacing = 8).WithChildren(Command("Сохранить и закрыть", StudioCommand.SaveClose),
+        _draftCloseNotice = Stack(new Text("Есть черновик обрезки. Сохранить перед закрытием?"),
+            new HStack().Configure(x => x.Spacing = 8).WithChildren(Command("Сохранить и закрыть", StudioCommand.SaveClose),
                 Command("Отбросить и закрыть", StudioCommand.DiscardClose), Command("Остаться", StudioCommand.Stay)));
-        _exportCloseNotice = Stack(Text.Plain("Закрытие проекта прервёт активный экспорт."),
-            HStack.Create().Configure(x => x.Spacing = 8).WithChildren(
-                Button.Simple("Закрыть проект").OnClick(() => { _confirmExportClose = true; ResumeClose(); }),
+        _exportCloseNotice = Stack(new Text("Закрытие проекта прервёт активный экспорт."),
+            new HStack().Configure(x => x.Spacing = 8).WithChildren(
+                new Button("Закрыть проект").OnClick(() => { _confirmExportClose = true; ResumeClose(); }),
                 Command("Остаться", StudioCommand.Stay)));
-        CloseNotice = Border.Create().Content(Stack(_draftCloseNotice, _exportCloseNotice));
+        CloseNotice = new Border().Content(Stack(_draftCloseNotice, _exportCloseNotice));
         _layout = new(_panels, CloseNotice, Heading, Navigation, Preview, Inspector, Timeline, Footer);
         Overlays = new(_layout) { PopupInsets = new(0, 36, 0, 0) };
         Overlays.Closed += ContextClosed;
         _page.SetContent(Overlays);
-        Content(model, _ => _page);
+        OwnDraft(_page);
+        Content(model, ui => ui.Adopt(_page).Element);
         this.WithViewStyle(style);
         model.Open(); Refresh();
     }
 
-    internal StudioTitleBar CreateTitleBar(Action requestClose)
+    public IStudioTitleBar CreateTitleBar(Action requestClose)
     {
         _requestClose = requestClose;
         return _header = _headers.Create(new(_model, Overlays, _commands));
@@ -372,13 +386,13 @@ internal sealed class SceneView : View<SceneViewModel>, IUiFrameParticipant, IUi
 
     private Button Command(string label, StudioCommand id)
     {
-        var button = Button.Simple(label).WithRole(CommandRole).OnClick(() => _commands[id].Execute());
+        var button = new Button(label).WithRole(CommandRole).OnClick(() => _commands[id].Execute());
         _buttons.Add(button, id); return button;
     }
-    private static VStack Stack(params Element[] children) => VStack.Create().WithRole(StackRole).WithChildren(children);
-    private static Border Pane(string label, params Element[] children) => Border.Create().WithRole(PaneRole)
-        .Content(ScrollViewer.Create().Content(Stack([Text.Plain(label).WithRole(CaptionRole), .. children])));
-    private static Border ValueBox(Text value) => Border.Create().Configure(x =>
+    private static VStack Stack(params Element[] children) => new VStack().WithRole(StackRole).WithChildren(children);
+    private static Border Pane(string label, params Element[] children) => new Border().WithRole(PaneRole)
+        .Content(new ScrollViewer().Content(Stack([new Text(label).WithRole(CaptionRole), .. children])));
+    private static Border ValueBox(Text value) => new Border().Configure(x =>
     { x.ColorRole = EditorColorRole.Number; x.Padding = new(8, 5, 8, 5); }).Content(value);
 
     public bool NeedsFrame => _themeChange is not null || _model.NeedsFrame || _openExport || _export?.NeedsFrame == true || _readiness?.NeedsFrame == true;
@@ -393,7 +407,7 @@ internal sealed class SceneView : View<SceneViewModel>, IUiFrameParticipant, IUi
             var result = _themeChange!.GetAwaiter().GetResult();
             _themeChange = null;
             _themeNotice = result.Notice;
-            StudioUiPreferences.ApplyTheme(this, result.Theme);
+            _model.ThemeChoice = result.Theme;
         }
         if (_initialOpen is { } notify && (_model.ProjectReady || _model.HasError))
         {
@@ -423,7 +437,7 @@ internal sealed class SceneView : View<SceneViewModel>, IUiFrameParticipant, IUi
         Refresh();
     }
 
-    internal bool ConfirmClose(WindowCloseReason reason, Action? resume = null)
+    public bool ConfirmClose(WindowCloseReason reason, Action? resume = null)
     {
         _model.PausePlayback();
         _strip.CancelGesture();
@@ -461,8 +475,8 @@ internal sealed class SceneView : View<SceneViewModel>, IUiFrameParticipant, IUi
 
     private void ToggleTheme()
     {
-        var choice = Theme.Surface == Theme.Dark.Surface ? "light" : "dark";
-        if (_preferences is null) StudioUiPreferences.ApplyTheme(this, choice);
+        var choice = (_model.ThemeChoice ?? (Theme.Surface == Theme.Dark.Surface ? "dark" : "light")) == "dark" ? "light" : "dark";
+        if (_preferences is null) _model.ThemeChoice = choice;
         else _themeChange = _preferences.SaveThemeAsync(choice);
     }
 
@@ -522,7 +536,7 @@ internal sealed class SceneView : View<SceneViewModel>, IUiFrameParticipant, IUi
         if (input.Kind != InputKind.KeyDown) return false;
         if (input.Key == UiKey.F10 && input.Shift)
             return OpenFocusedContext(context);
-        if (_header?.Menu.IsExpanded == true) return false;
+        if (_header?.MenuExpanded == true) return false;
         if (input.Key == UiKey.Space && !input.Control && (FocusWithin(Preview) || FocusWithin(Timeline)))
         { _commands[StudioCommand.PlayPause].Execute(); return true; }
         StudioCommand? command = input switch
@@ -652,7 +666,6 @@ internal sealed class SceneView : View<SceneViewModel>, IUiFrameParticipant, IUi
             _revision.Value = $"Рев. {scene.Revision} · {scene.Fps:0.###} кадр/с";
             _savedRange.Value = $"Сохранено · [{scene.Clip.SourceInFrame:0.###}, {scene.Clip.SourceEnd:0.###}) к.";
             _duration.Value = $"{_model.TimelineDuration} кадров · {_model.TimelineDuration / scene.Fps:0.###} с";
-            SetWindowTitle($"{scene.ProjectName}{(_model.Modified ? " •" : "")} · Tales Studio");
             SyncRows(_clipButtons, _clips, scene.Choices.Select(row => (row.Clip.Id, row.Clip.Id == scene.Clip.Id ? $"{row.Title} · выбран" : row.Title)),
                 id => _model.SelectClip(id), _model.CanReload);
             SyncRows(_takeButtons, _takes, scene.Takes.Select((row, index) => (row.Id,
@@ -666,23 +679,12 @@ internal sealed class SceneView : View<SceneViewModel>, IUiFrameParticipant, IUi
             _savedRange.Value = "";
             _duration.Value = "";
             _edit.Value = "Нет монтажного клипа";
-            SetWindowTitle($"{empty.Name} · Tales Studio");
             SyncRows(_clipButtons, _clips, [], _model.SelectClip, false);
             SyncRows(_takeButtons, _takes, [], SelectTake, false);
         }
         _exportPanel?.Refresh();
         _montageTools?.Refresh();
-        _header?.Refresh(); _commands.Refresh(); _strip.Invalidate(); _layout.Sync();
-    }
-
-    private void SetWindowTitle(string title)
-    {
-        for (var parent = Parent; parent is not null; parent = parent.Parent)
-            if (parent is Window window)
-            {
-                window.Title = title;
-                return;
-            }
+        _commands.Refresh(); _strip.SyncWindow(); _strip.Invalidate(); _layout.Sync();
     }
 
     private void SyncRows(Dictionary<string, Button> rows, VStack list, IEnumerable<(string Id, string Label)> entries, Action<string> select, bool enabled)
@@ -692,7 +694,7 @@ internal sealed class SceneView : View<SceneViewModel>, IUiFrameParticipant, IUi
         {
             if (!rows.TryGetValue(id, out var button))
             {
-                button = Button.Simple("").WithRole(CommandRole).OnClick(() => { select(id); Refresh(); });
+                button = new Button("").WithRole(CommandRole).OnClick(() => { select(id); Refresh(); });
                 rows.Add(id, button); list.Add(button);
             }
             button.Value = label; button.IsEnabled = enabled; button.AccessibleName = label;
@@ -703,8 +705,10 @@ internal sealed class SceneView : View<SceneViewModel>, IUiFrameParticipant, IUi
 
     public override void Dispose()
     {
+        if (IsDisposed) return;
         _strip.CancelGesture();
         _requestClose = null; _resumeClose = null;
+        _header = null;
         Overlays.Closed -= ContextClosed;
         _export?.Dispose();
         _preview.Source = null; _image?.Dispose(); _image = null;

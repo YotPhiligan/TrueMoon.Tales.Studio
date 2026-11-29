@@ -1,5 +1,6 @@
 using System.Net;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Input;
 using TrueMoon.Tales.Studio.Tests.Support;
 using Xunit;
 

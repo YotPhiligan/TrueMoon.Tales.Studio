@@ -1,5 +1,7 @@
 using System.Globalization;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Layout;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Contracts.Projects;
 using TrueMoon.Tales.Studio.Presentation.Shell;
@@ -49,12 +51,12 @@ internal sealed partial class ScenarioWorkspace
         var order = segment.Actions.ToArray();
         var index = Array.IndexOf(original, action.Id);
         var list = Stack();
-        var earlier = Button.Simple("Выше");
-        var later = Button.Simple("Ниже");
+        var earlier = new Button("Выше");
+        var later = new Button("Ниже");
         earlier.OnClick(() => Move(-1));
         later.OnClick(() => Move(1));
         FillOrder();
-        Form("Порядок планов", [Text.Plain($"Выбран план «{action.Title}»"), Row(earlier, later), list], () =>
+        Form("Порядок планов", [new Text($"Выбран план «{action.Title}»"), Row(earlier, later), list], () =>
         {
             if (Segment is not { } current || !original.SequenceEqual(current.Actions.Select(row => row.Id)))
                 throw new ArgumentException("Состав или порядок планов изменился. Отмените черновик и откройте порядок заново.");
@@ -77,7 +79,7 @@ internal sealed partial class ScenarioWorkspace
             later.IsEnabled = index + 1 < order.Length;
             foreach (var old in list.Items.ToArray()) { list.Items.Remove(old); old.Dispose(); }
             for (var i = 0; i < order.Length; i++)
-                list.Add(Text.Plain($"{i + 1}. {order[i].Title}{(i == index ? " · выбран" : "")}"));
+                list.Add(new Text($"{i + 1}. {order[i].Title}{(i == index ? " · выбран" : "")}"));
         }
     }
 
@@ -87,7 +89,7 @@ internal sealed partial class ScenarioWorkspace
         var action = Story!;
         var source = Source!;
         var purpose = Input("Назначение источника", action.Sources.FirstOrDefault(row => row.SourceId == source.Id)?.Purpose);
-        Form("Связать источник", [Text.Plain($"{action.Title} · {source.Title}"), Field(purpose)],
+        Form("Связать источник", [new Text($"{action.Title} · {source.Title}"), Field(purpose)],
             () => new LinkSource(segment.Id, action.Id, source.Id, purpose.Value));
     }
 
@@ -98,7 +100,7 @@ internal sealed partial class ScenarioWorkspace
         var path = Input("Глава (@texts/… .md)", previous?.Reference);
         var first = Input("Первая строка", (previous?.FirstLine ?? 1).ToString(CultureInfo.InvariantCulture));
         var last = Input("Последняя строка", (previous?.LastLine ?? 1).ToString(CultureInfo.InvariantCulture));
-        var version = Text.Plain(previous is null ? "" : $"Сохранённая версия · {previous.Sha256}");
+        var version = new Text(previous is null ? "" : $"Сохранённая версия · {previous.Sha256}");
         var fragment = new RichTextEditor(new() { IsReadOnly = true })
         { AccessibleName = "Фрагмент главы", Text = previous?.Excerpt ?? "", Height = 152 };
         ChapterFragment? observed = null;
@@ -123,7 +125,7 @@ internal sealed partial class ScenarioWorkspace
         });
         Form(action is null ? $"Текст сегмента · {segment.Name}" : $"Текст действия · {action.Title}",
             [Field(path), Row(Field(first), Field(last)), read, version, Field(fragment),
-                Text.Plain("Пустая ссылка снимает привязку.")], () =>
+                new Text("Пустая ссылка снимает привязку.")], () =>
         {
             var reference = path.Value.Trim();
             if (reference.Length == 0) return new BindAdaptationText(segment.Id, action?.Id, null, 0, 0, null);
@@ -143,7 +145,7 @@ internal sealed partial class ScenarioWorkspace
             row.SegmentId == segment.Id && row.ActionId == action.Id);
         var path = Input("Кадр (PNG или JPEG из @mount)", previous?.Reference);
         Form($"Кадр аниматика · {action.Title}", [Field(path),
-            Text.Plain("При пустой ссылке используется текст действия.")], () =>
+            new Text("При пустой ссылке используется текст действия.")], () =>
             new SaveAnimaticStill(segment.Id, action.Id, string.IsNullOrWhiteSpace(path.Value) ? null : path.Value.Trim()));
     }
 
@@ -163,7 +165,7 @@ internal sealed partial class ScenarioWorkspace
         var take = Take!;
         var path = Input("Путь или ссылка на видео", BackendScenarioEdit.TryReference(_baseline!.Project, take.VideoAssetId!));
         Form($"Перепривязка · {BackendScenarioEdit.TakeDisplayName(take)}",
-            [Field(path), Text.Plain("Все клипы этого видео сохранят свои участки.")],
+            [Field(path), new Text("Все клипы этого видео сохранят свои участки.")],
             () => new RelinkVideo(source.Id, take.Id, path.Value));
     }
 
@@ -182,7 +184,7 @@ internal sealed partial class ScenarioWorkspace
         var sourceIn = Input("Начало в дубле, кадр", "0");
         var target = window is null ? "Сегменту требуется монтажное окно." :
             $"Окно {window.StartFrame}–{(long)window.StartFrame + window.DurationFrames} · {source.Title} / {BackendScenarioEdit.TakeDisplayName(take)}";
-        Form("Разместить клип", [Text.Plain(target), Field(start), Field(length), Field(sourceIn)],
+        Form("Разместить клип", [new Text(target), Field(start), Field(length), Field(sourceIn)],
             () => new PlaceClip(segment.Id, action.Id, source.Id, take.Id, Number(start, "начало клипа"),
                 Number(length, "длительность"), Number(sourceIn, "начало в дубле")));
     }
@@ -195,7 +197,7 @@ internal sealed partial class ScenarioWorkspace
 
     private void ShowForm(string title, IEnumerable<Element> fields, Func<AdaptationText?>? chapterBinding = null)
     {
-        var editor = ScrollViewer.Create().Content(Inset(Stack([Caption(title), .. fields])));
+        var editor = new ScrollViewer().Content(Inset(Stack([Caption(title), .. fields])));
         if (chapterBinding is null) _body.SetContent(editor);
         else
         {
@@ -207,7 +209,7 @@ internal sealed partial class ScenarioWorkspace
             split.SecondPane.MinWidth = 230;
             split.Divider.AccessibleName = "Ширина редактора сценария";
             split.FirstPane.SetContent(editor);
-            split.SecondPane.SetContent(ScrollViewer.Create().Content(Inset(Stack(Caption("Текст главы"), chapter))));
+            split.SecondPane.SetContent(new ScrollViewer().Content(Inset(Stack(Caption("Текст главы"), chapter))));
             _body.SetContent(split);
         }
         Show("");
@@ -240,8 +242,8 @@ internal sealed partial class ScenarioWorkspace
                 : "Файл этого дубля недоступен.", error: true);
             return;
         }
-        Form("Удалить дубль", [Text.Plain($"«{BackendScenarioEdit.TakeDisplayName(take)}» будет убран из библиотеки, файл отправится в Корзину."),
-            Text.Plain(reference)], () => new RemoveVideoTake(source.Id, take.Id, Confirmed: true));
+        Form("Удалить дубль", [new Text($"«{BackendScenarioEdit.TakeDisplayName(take)}» будет убран из библиотеки, файл отправится в Корзину."),
+            new Text(reference)], () => new RemoveVideoTake(source.Id, take.Id, Confirmed: true));
         _commit.Value = "Переместить в Корзину";
     }
 
@@ -252,5 +254,5 @@ internal sealed partial class ScenarioWorkspace
         new() { AccessibleName = label, Value = (value ?? "").ReplaceLineEndings(" ") };
     private static RichTextEditor EditText(string label, string? value) =>
         new() { AccessibleName = label, Text = value ?? "", Height = 112 };
-    private static Element Field(Element input) => Stack(Text.Plain(input.AccessibleName), input);
+    private static Element Field(Element input) => Stack(new Text(input.AccessibleName), input);
 }

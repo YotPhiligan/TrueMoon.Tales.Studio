@@ -1,4 +1,7 @@
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Styling;
 using TrueMoon.Tales.Studio.Backend;
 
 namespace TrueMoon.Tales.Studio.Presentation.Scene;
@@ -11,7 +14,7 @@ internal sealed class TimelineReadiness : Border
     private readonly CancellationTokenSource _closing = new();
     private readonly Text _status = new();
     private readonly Text _overview = new() { IsVisible = false }, _counts = new() { IsVisible = false };
-    private readonly VStack _rows = VStack.Create().Configure(stack => stack.Spacing = 8);
+    private readonly VStack _rows = new VStack().Configure(stack => stack.Spacing = 8);
     private readonly Button _refresh, _mode;
     private readonly List<Button> _links = [];
     private (long Revision, string Fingerprint)? _requested;
@@ -28,14 +31,14 @@ internal sealed class TimelineReadiness : Border
         IsVisible = false;
         Padding = new Thickness(8);
         this.WithRole(SceneView.PaneRole);
-        _refresh = Button.Simple("Обновить").WithRole(SceneView.CommandRole).OnClick(() =>
+        _refresh = new Button("Обновить").WithRole(SceneView.CommandRole).OnClick(() =>
         {
             if (!CanUseSnapshot || NeedsFrame) return;
             InvalidateReport();
             _model.Open();
             refreshWindow();
         });
-        _mode = Button.Simple("Эпизод").WithRole(SceneView.CommandRole);
+        _mode = new Button("Эпизод").WithRole(SceneView.CommandRole);
         _mode.OnClick(() =>
         {
             if (!CanUseSnapshot || NeedsFrame) return;
@@ -44,8 +47,8 @@ internal sealed class TimelineReadiness : Border
             InvalidateReport();
             refreshWindow();
         });
-        var top = HStack.Create().Configure(row => row.Spacing = 8).WithChildren(_mode, _refresh);
-        var body = ScrollViewer.Create().Content(VStack.Create().Configure(stack => stack.Spacing = 6)
+        var top = new HStack().Configure(row => row.Spacing = 8).WithChildren(_mode, _refresh);
+        var body = new ScrollViewer().Content(new VStack().Configure(stack => stack.Spacing = 6)
             .WithChildren(_status, _overview, _counts, _rows));
         SetContent(new ReadinessLayout(top, body));
     }
@@ -141,10 +144,10 @@ internal sealed class TimelineReadiness : Border
                 "montage_invalid" => "Проверьте окна и тайминг монтажа.",
                 _ => ReadinessMessage.Explain(issue)
             };
-            var row = VStack.Create().Configure(stack => stack.Spacing = 3)
-                .WithChildren(Text.Plain(position).WithRole(SceneView.CaptionRole), Text.Plain(description));
+            var row = new VStack().Configure(stack => stack.Spacing = 3)
+                .WithChildren(new Text(position).WithRole(SceneView.CaptionRole), new Text(description));
             row.AccessibleName = position;
-            var actions = HStack.Create().Configure(stack => stack.Spacing = 6);
+            var actions = new HStack().Configure(stack => stack.Spacing = 6);
             if (issue.Reason is "episode_join_states_missing" or "episode_join_bridge_missing") actions.Add(Link("К стыку", issue, asset: false));
             if (issue.ClipId is not null) actions.Add(Link("К клипу", issue, asset: false));
             if (issue.AssetId is not null) actions.Add(Link("К ассету", issue, asset: true));
@@ -155,7 +158,7 @@ internal sealed class TimelineReadiness : Border
 
     private Button Link(string label, BackendReadinessIssue issue, bool asset)
     {
-        var button = Button.Simple(label).WithRole(SceneView.CommandRole).OnClick(() =>
+        var button = new Button(label).WithRole(SceneView.CommandRole).OnClick(() =>
         {
             if (CanUseSnapshot && issue.Matches(_model.SavedRevision, _model.SavedFingerprint)) _navigate(issue, asset);
         });

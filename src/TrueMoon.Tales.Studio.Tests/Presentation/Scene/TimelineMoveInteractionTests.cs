@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Input;
 using TrueMoon.Tales.Studio.Models;
 using TrueMoon.Tales.Studio.Presentation.Scene;
 using TrueMoon.Tales.Studio.Tests.Support;

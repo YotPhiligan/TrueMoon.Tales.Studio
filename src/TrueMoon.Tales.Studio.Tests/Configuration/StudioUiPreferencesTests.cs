@@ -1,5 +1,10 @@
 using System.Text.Json;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Menus;
+using TrueMoon.Argentis.Styling;
+using TrueMoon.Argentis.Windows;
+using TrueMoon.Tales.Studio.Presentation;
 using TrueMoon.Tales.Studio.Configuration;
 using TrueMoon.Tales.Studio.Presentation.Scene;
 using TrueMoon.Tales.Studio.Presentation.Shell;
@@ -116,16 +121,37 @@ public sealed class StudioUiPreferencesTests
         using var scene = new InteractionFixture();
         var editor = new SceneView(scene.Model, new SceneViewStyle(), new StudioTitleBarFactory(new StudioTitleBarStyle()),
             preferences: preferences);
-        var frame = WindowFrame.CreateDefault("TrueMoon · Tales Studio", editor);
-        frame.TitleBarOverContent = true;
-        var header = editor.CreateTitleBar(() => throw new InvalidOperationException("Unexpected close"));
-        frame.DefaultTitleBar!.SetHeader(header);
-        var root = new Window();
-        root.Content(() => frame);
-        using var host = new RasterWindow<Window>(root, "preferences-editor-theme", 1280, 820);
+        var root = new Window<ISceneViewModel> { DataContext = editor.DataContext };
+        root.Bind(Window.TitleProperty, root, static (ISceneViewModel model) => model.WindowTitle);
+        root.SetContent(editor);
+        StudioPresentation.ObserveSceneTheme(root);
+        var header = Assert.IsType<StudioTitleBar>(editor.CreateTitleBar(() => throw new InvalidOperationException("Unexpected close")));
+        using var host = new RasterWindow<Window>(root, "preferences-editor-theme", 1280, 820, createFrame: window =>
+        {
+            var frame = WindowFrame.CreateDefault("TrueMoon · Tales Studio", window);
+            frame.TitleBarOverContent = true;
+            frame.DefaultTitleBar!.SetHeader(header);
+            return frame;
+        });
         host.PumpUntil(() => scene.Model.Loaded && scene.Model.Idle);
         Assert.Equal(Theme.Dark.Surface, editor.Theme.Surface);
         var dark = host.Capture("dark", new { theme = "dark" });
+        Assert.Equal("QA · Tales Studio", root.Title);
+        Assert.Equal(root.Title, header.Caption.Value);
+        Assert.False(header.Save.IsEnabled);
+        var setEnd = Assert.Single(RasterWindow<Window>.Walk(editor.Inspector).OfType<Button>(),
+            button => button.Value == "Конец после кадра");
+        host.Click(setEnd);
+        Assert.True(scene.Model.Modified);
+        Assert.True(header.Save.IsEnabled);
+        Assert.Equal("QA • · Tales Studio", root.Title);
+        Assert.Equal(root.Title, header.Caption.Value);
+        Assert.Equal(root.Title, header.Caption.AccessibleName);
+        host.Input(new(InputKind.KeyDown, Key: UiKey.Escape));
+        Assert.False(scene.Model.Modified);
+        Assert.False(header.Save.IsEnabled);
+        Assert.Equal("QA · Tales Studio", root.Title);
+        Assert.Equal(root.Title, header.Caption.Value);
 
         host.Input(new(InputKind.KeyDown, Key: UiKey.F10));
         host.Click(header.Menu.Headings["view"]);
@@ -133,7 +159,7 @@ public sealed class StudioUiPreferencesTests
             item => item.ActionId == "view.theme");
         host.Click(theme);
         host.PumpUntil(() => root.Theme.Surface == Theme.Light.Surface);
-        Assert.Equal(Theme.Light.Surface, frame.Theme.Surface);
+        Assert.Equal(Theme.Light.Surface, host.Session.Root.Theme.Surface);
         Assert.Equal(Theme.Light.Surface, editor.Theme.Surface);
         Assert.NotEqual(dark, host.Capture("light", new { theme = "light" }));
         Assert.Empty(scene.Server.Posts);

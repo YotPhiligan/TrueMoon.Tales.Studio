@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Net;
 using System.Text.Json;
+using TrueMoon.Argentis.Bindings;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Editing;
 using TrueMoon.Tales.Studio.Infrastructure;
@@ -9,9 +10,20 @@ using TrueMoon.Tales.Studio.Models;
 
 namespace TrueMoon.Tales.Studio.Presentation.Scene;
 
-// App-owned state. Async results are applied only when the window polls on its UI owner thread.
-internal sealed partial class SceneViewModel(ISceneService api, IFrameDecoder decoder, IPreviewMedia? playback = null) : IDisposable
+internal interface ISceneViewModel : IViewModel
 {
+    string WindowTitle { get; }
+    string HeaderTitle { get; }
+    string? ThemeChoice { get; }
+}
+
+// App-owned state. Async results are applied only when the window polls on its UI owner thread.
+internal sealed partial class SceneViewModel(ISceneService api, IFrameDecoder decoder, IPreviewMedia? playback = null) : ViewModel, ISceneViewModel, IDisposable
+{
+    internal const string DefaultWindowTitle = "TrueMoon · Tales Studio";
+    private string? _captionProject;
+    private bool _captionModified;
+    private string? _themeChoice;
     private readonly IPreviewMedia? _playback = playback;
     private readonly CancellationTokenSource _closing = new();
     private Task<Action>? _pending;
@@ -39,6 +51,9 @@ internal sealed partial class SceneViewModel(ISceneService api, IFrameDecoder de
     public EmptyProject? EmptyProject { get; private set; }
     internal StoryboardPosition? StoryboardPlan { get; private set; }
     public bool ProjectReady => Scene is not null || EmptyProject is not null;
+    public string WindowTitle { get; private set; } = DefaultWindowTitle;
+    public string HeaderTitle => _captionProject is null ? "Tales Studio · Tales Studio" : WindowTitle;
+    public string? ThemeChoice { get => _themeChoice; internal set => SetProperty(ref _themeChoice, value); }
     internal long SavedRevision => Scene?.Revision ?? EmptyProject?.Revision ?? 0;
     internal string? SavedFingerprint => Scene?.Fingerprint ?? EmptyProject?.Fingerprint;
     public byte[]? Pixels { get; private set; }
@@ -324,6 +339,7 @@ internal sealed partial class SceneViewModel(ISceneService api, IFrameDecoder de
         (_timelineStart, _start, _end) = (draft.TimelineStart, draft.SourceStart, draft.SourceEnd);
         UpdateTrimLayout();
         RequestClipPreview(_trimEdge == TrimEdge.Start ? _start : _end, lastIncluded: _trimEdge == TrimEdge.End);
+        UpdateCaption();
     }
 
     public void CompleteTrim()
@@ -343,6 +359,7 @@ internal sealed partial class SceneViewModel(ISceneService api, IFrameDecoder de
         RequestClipPreview(_trimPreviewSource);
         HasError = false;
         Status = "Перетаскивание края отменено";
+        UpdateCaption();
     }
 
     private TrimLayoutDraft ProjectTrim(double start, double end, int timelineStart)
@@ -367,6 +384,7 @@ internal sealed partial class SceneViewModel(ISceneService api, IFrameDecoder de
         _move = new(Scene!); _moving = true;
         _moveDraft = _move.Move(0);
         HasError = false; Status = "Перенос клипа · Escape отменяет";
+        UpdateCaption();
         return true;
     }
 
@@ -377,6 +395,7 @@ internal sealed partial class SceneViewModel(ISceneService api, IFrameDecoder de
         _timelineStart = _moveDraft.TimelineStart;
         HasError = !_moveDraft.Valid;
         Status = _moveDraft.Valid ? $"Перенос · начало {_timelineStart} к · отпустите для сохранения" : "Перенос не помещается: пересечение, закрепление или граница сегмента";
+        UpdateCaption();
     }
 
     public void CompleteMove()
@@ -390,6 +409,7 @@ internal sealed partial class SceneViewModel(ISceneService api, IFrameDecoder de
         }
         else if (_moveDraft is { Changed: true }) Save();
         else { _moveDraft = null; Status = "Положение клипа не изменилось"; }
+        UpdateCaption();
     }
 
     public void CancelMove()
@@ -398,6 +418,7 @@ internal sealed partial class SceneViewModel(ISceneService api, IFrameDecoder de
         _moving = false; _move = null; _moveDraft = null;
         _timelineStart = Scene!.Clip.StartFrame;
         HasError = false; Status = "Перенос клипа отменён";
+        UpdateCaption();
     }
 
     private void PreviewClipSource(double source, bool lastIncluded = false)
@@ -438,6 +459,7 @@ internal sealed partial class SceneViewModel(ISceneService api, IFrameDecoder de
         HasError = false;
         Status = "Обрезка в черновике";
         UpdateTrimLayout();
+        UpdateCaption();
     }
 
     public void Cancel()
@@ -447,6 +469,7 @@ internal sealed partial class SceneViewModel(ISceneService api, IFrameDecoder de
         _moveDraft = null; _trimLayout = null;
         (_timelineStart, _start, _end) = (Scene.Clip.StartFrame, Scene.Clip.SourceInFrame, Scene.Clip.SourceEnd);
         Status = "Черновик отменён";
+        UpdateCaption();
     }
 
     private double Boundary(int frame) => frame * Scene!.Fps / _media!.Fps;
@@ -511,6 +534,7 @@ internal sealed partial class SceneViewModel(ISceneService api, IFrameDecoder de
         _moveDraft = null; _move = null; _moving = false; _trimLayout = null;
         _stale = false;
         (_timelineStart, _start, _end) = (scene.Clip.StartFrame, scene.Clip.SourceInFrame, scene.Clip.SourceEnd);
+        UpdateCaption();
         if (Loaded) PreparePlayback(scene);
     }
 
@@ -525,6 +549,19 @@ internal sealed partial class SceneViewModel(ISceneService api, IFrameDecoder de
         ClearPreparedPlayback();
         Status = status;
         MediaStatus = "Нет клипа с назначенным видеодублем";
+        UpdateCaption();
+    }
+
+    private void UpdateCaption()
+    {
+        var project = Scene?.ProjectName ?? EmptyProject?.Name;
+        var modified = Modified;
+        if (_captionProject == project && _captionModified == modified) return;
+        _captionProject = project;
+        _captionModified = modified;
+        WindowTitle = project is null ? DefaultWindowTitle : $"{project}{(modified ? " •" : "")} · Tales Studio";
+        OnPropertyChanged(nameof(WindowTitle));
+        OnPropertyChanged(nameof(HeaderTitle));
     }
 
     private void Present(byte[]? pixels, int index, int frame, MediaInfo media)

@@ -2,6 +2,10 @@ using System.Globalization;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Styling;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Presentation.Shell;
 
@@ -12,7 +16,7 @@ internal sealed partial class StoryboardWorkspace : Border, IUiFrameParticipant
     private readonly BackendConnection _backend;
     private readonly Action<StoryboardShot, OpenedBackendProject, bool> _navigate;
     private readonly CancellationTokenSource _closing = new();
-    private readonly VStack _rows = VStack.Create().Configure(stack => stack.Spacing = 6);
+    private readonly VStack _rows = new VStack().Configure(stack => stack.Spacing = 6);
     private readonly VStack _planReferences = Stack();
     private readonly Text _count = new(), _title = new(), _timing = new(), _text = new(), _status = new();
     private readonly Button _reload, _action, _frame, _back, _joinToggle, _planJoinToggle;
@@ -33,7 +37,7 @@ internal sealed partial class StoryboardWorkspace : Border, IUiFrameParticipant
         _backend = backend;
         _navigate = navigate;
         Padding = new Thickness(16, 40, 16, 16);
-        var heading = Text.Plain("Раскадровка");
+        var heading = new Text("Раскадровка");
         heading.FontSize = 22;
         _title.FontSize = 19;
         _reload = Command("Обновить", () => Reload());
@@ -53,8 +57,8 @@ internal sealed partial class StoryboardWorkspace : Border, IUiFrameParticipant
         _split.FirstPane.MinWidth = 215;
         _split.SecondPane.MinWidth = 250;
         _split.Divider.AccessibleName = "Ширина списка планов";
-        _split.FirstPane.SetContent(ScrollViewer.Create().Content(Stack(_count, _rows, _joinRows, _noteRows)));
-        _split.SecondPane.SetContent(ScrollViewer.Create().Content(Border.Create().Configure(border => border.Padding = new Thickness(16))
+        _split.FirstPane.SetContent(new ScrollViewer().Content(Stack(_count, _rows, _joinRows, _noteRows)));
+        _split.SecondPane.SetContent(new ScrollViewer().Content(new Border().Configure(border => border.Padding = new Thickness(16))
             .Content(Stack(_status, _planDetails, _joinDetails, _noteDetails))));
         var commands = Row(_joinToggle, _planJoinToggle, _noteToggle, _reload, _back);
         SetContent(new PreviewLayout(new StudioHeading(heading, commands, fitActions: true), _split, new Text()));
@@ -120,7 +124,7 @@ internal sealed partial class StoryboardWorkspace : Border, IUiFrameParticipant
             if (segment != group)
             {
                 segment = group;
-                _rows.Add(Text.Plain(group.SegmentName).WithRole(SceneView.CaptionRole));
+                _rows.Add(new Text(group.SegmentName).WithRole(SceneView.CaptionRole));
             }
             var label = shot.Position is { } position ? $"{position.Frame:0000} · {shot.Title}" : $"— · {shot.Title}";
             var choice = Command(label, () => Select(shot));
@@ -275,7 +279,7 @@ internal sealed partial class StoryboardWorkspace : Border, IUiFrameParticipant
         base.Dispose();
     }
 
-    private static Button Command(string label, Action click) => Button.Simple(label).WithRole(SceneView.CommandRole).OnClick(click);
-    private static VStack Stack(params Element[] children) => VStack.Create().Configure(stack => stack.Spacing = 8).WithChildren(children);
-    private static HStack Row(params Element[] children) => HStack.Create().Configure(row => row.Spacing = 8).WithChildren(children);
+    private static Button Command(string label, Action click) => new Button(label).WithRole(SceneView.CommandRole).OnClick(click);
+    private static VStack Stack(params Element[] children) => new VStack().Configure(stack => stack.Spacing = 8).WithChildren(children);
+    private static HStack Row(params Element[] children) => new HStack().Configure(row => row.Spacing = 8).WithChildren(children);
 }

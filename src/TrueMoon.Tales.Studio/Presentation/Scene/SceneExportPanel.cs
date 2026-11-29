@@ -1,4 +1,8 @@
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Styling;
 using TrueMoon.Tales.Studio.Backend;
 
 namespace TrueMoon.Tales.Studio.Presentation.Scene;
@@ -51,14 +55,14 @@ internal sealed class SceneExportPanel : Border
         _issueActions = Row(_issueClip, _issueAsset);
         _tabOrder = [.. _profiles, _check, _start, _issueClip, _issueAsset, _statusButton, _cancel, _recover,
             _reviewSegment, _reviewProject, _destination, _name, _save, _interchange, _close, _interchangeDestination];
-        SetContent(VStack.Create().Configure(stack => stack.Spacing = 8).WithChildren(
-            Text.Plain("Экспорт MP4").WithRole(SceneView.CaptionRole),
+        SetContent(new VStack().Configure(stack => stack.Spacing = 8).WithChildren(
+            new Text("Экспорт MP4").WithRole(SceneView.CaptionRole),
             Row(_profiles), _summary, _progress, _status, _issueActions,
             Row(_check, _start),
             Row(_statusButton, _cancel, _recover),
             _review,
-            Text.Plain("Каталог экспорта").WithRole(SceneView.MutedRole), _destination,
-            Text.Plain("Имя нового файла").WithRole(SceneView.MutedRole), _name,
+            new Text("Каталог экспорта").WithRole(SceneView.MutedRole), _destination,
+            new Text("Имя нового файла").WithRole(SceneView.MutedRole), _name,
             Row(_save, _interchange, _close), _interchangeDestination));
         Refresh();
 
@@ -73,11 +77,11 @@ internal sealed class SceneExportPanel : Border
     private bool CanNavigate => CanCheckScene && !_export.Busy && _scene.CanReload &&
         _export.Issue?.Matches(_scene.SavedRevision, _scene.SavedFingerprint) == true;
 
-    private Button ActionButton(string label, Action execute) => Button.Simple(label).WithRole(SceneView.CommandRole)
+    private Button ActionButton(string label, Action execute) => new Button(label).WithRole(SceneView.CommandRole)
         .OnClick(() => { execute(); if (!IsDisposed) Refresh(); });
 
     private static HStack Row(params Element[] elements) =>
-        HStack.Create().Configure(stack => stack.Spacing = 6).WithChildren(elements);
+        new HStack().Configure(stack => stack.Spacing = 6).WithChildren(elements);
 
     internal void Refresh()
     {

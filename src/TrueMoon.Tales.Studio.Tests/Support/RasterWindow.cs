@@ -6,6 +6,9 @@ using SkiaSharp;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Windows;
+using TrueMoon.Tales.Studio.Presentation;
 
 namespace TrueMoon.Tales.Studio.Tests.Support;
 
@@ -53,7 +56,9 @@ internal sealed class RasterWindow<TWindow> : IWindowController, IDisposable whe
         try
         {
             presentation = createFrame?.Invoke(root) ?? root;
-            Session = adopted = UiSession.Create(presentation, new SkiaRasterRenderBackend(RasterFonts.Catalog), new RasterUiTarget(), viewport);
+            Session = adopted = UiSession.Create(presentation, new SkiaRasterRenderBackend(RasterFonts.Catalog),
+                new RasterUiTarget(), viewport, clipboard: null, new UiDispatchOptions(),
+                configurePresenters: StudioPresentation.ConfigurePresenters);
             Publish();
         }
         catch

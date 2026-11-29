@@ -1,4 +1,5 @@
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Layout;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Contracts.Projects;
 
@@ -64,8 +65,8 @@ internal sealed partial class ScenarioWorkspace
         string? draft = null, method = null;
         ShowDrafts();
         ShowMethods();
-        Form("Связать с черновиком", [Text.Plain($"Финальный дубль · {BackendScenarioEdit.TakeDisplayName(final)}"),
-            Text.Plain("Выберите черновой дубль"), draftRows, Text.Plain("Как получен финал"), methodRows], () =>
+        Form("Связать с черновиком", [new Text($"Финальный дубль · {BackendScenarioEdit.TakeDisplayName(final)}"),
+            new Text("Выберите черновой дубль"), draftRows, new Text("Как получен финал"), methodRows], () =>
             new LinkDraftFinalTake(source.Id, draft ?? throw new ArgumentException("Выберите черновик."), final.Id,
                 method ?? throw new ArgumentException("Выберите способ получения финала.")));
 

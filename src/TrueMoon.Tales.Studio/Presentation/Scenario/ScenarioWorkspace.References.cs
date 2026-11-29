@@ -1,4 +1,5 @@
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Layout;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Contracts.Projects;
 
@@ -91,13 +92,13 @@ internal sealed partial class ScenarioWorkspace
                 row.SegmentId == segment.Id && row.Version == _referenceVersion))
             {
                 var title = segment.Actions.FirstOrDefault(action => action.Id == assignment.ActionId)?.Title;
-                _referenceUses.Add(Text.Plain(title is null ? $"Сцена · {segment.Name}" : $"Действие · {segment.Name} / {title}"));
+                _referenceUses.Add(new Text(title is null ? $"Сцена · {segment.Name}" : $"Действие · {segment.Name} / {title}"));
             }
         foreach (var source in project.Sources)
             foreach (var take in source.Takes.Where(take => BackendReferenceLibrary.Inputs(take).Any(input =>
                 input.ReferenceId == _referenceId && input.Version.Number == _referenceVersion)))
-                _referenceUses.Add(Text.Plain($"Дубль · {BackendScenarioEdit.TakeDisplayName(take)}"));
-        if (_referenceUses.Items.Count == 1) _referenceUses.Add(Text.Plain("Использований пока нет"));
+                _referenceUses.Add(new Text($"Дубль · {BackendScenarioEdit.TakeDisplayName(take)}"));
+        if (_referenceUses.Items.Count == 1) _referenceUses.Add(new Text("Использований пока нет"));
     }
 
     private void RefreshReferenceCommands(bool ready)
@@ -131,7 +132,7 @@ internal sealed partial class ScenarioWorkspace
         }
         string? selectedKind = null;
         var kinds = Stack();
-        var category = Text.Plain("Выберите категорию");
+        var category = new Text("Выберите категорию");
         ShowKinds();
         Form("Новый эталон", [Field(name), category, kinds, Field(label), Field(path)], () =>
             new AddReferenceVersion(null, name.Value, selectedKind ?? throw new ArgumentException("Выберите категорию эталона."),
@@ -146,8 +147,8 @@ internal sealed partial class ScenarioWorkspace
         var story = action ? Story : null;
         var entry = _referenceEntry!;
         var version = clear ? null : _selectedVersion;
-        Form(clear ? "Снять назначение" : "Назначить версию", [Text.Plain(story?.Title ?? segment.Name),
-            Text.Plain(version is null ? entry.Name : $"{entry.Name} · {version.Display}")],
+        Form(clear ? "Снять назначение" : "Назначить версию", [new Text(story?.Title ?? segment.Name),
+            new Text(version is null ? entry.Name : $"{entry.Name} · {version.Display}")],
             () => new AssignSceneReference(segment.Id, story?.Id, entry.Id, version?.Number));
     }
 
@@ -157,8 +158,8 @@ internal sealed partial class ScenarioWorkspace
         var take = Take!;
         var entry = _referenceEntry!;
         var version = _selectedVersion!;
-        Form("Фактическая опора дубля", [Text.Plain(BackendScenarioEdit.TakeDisplayName(take)), Text.Plain($"{entry.Name} · {version.Display}"),
-            Text.Plain("Подтвердите версию по материалам генерации или импорта.")],
+        Form("Фактическая опора дубля", [new Text(BackendScenarioEdit.TakeDisplayName(take)), new Text($"{entry.Name} · {version.Display}"),
+            new Text("Подтвердите версию по материалам генерации или импорта.")],
             () => new RecordTakeReference(source.Id, take.Id, entry.Id, version.Number));
     }
 }

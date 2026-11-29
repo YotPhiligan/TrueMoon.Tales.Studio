@@ -1,5 +1,8 @@
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Styling;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Contracts.Projects;
 using TrueMoon.Tales.Studio.Presentation.Shell;
@@ -40,7 +43,7 @@ internal sealed partial class StoryboardWorkspace
         var comparison = new SplitView(_exitSide.Content, _entrySide.Content);
         comparison.FirstPane.MinWidth = comparison.SecondPane.MinWidth = 155;
         comparison.Divider.AccessibleName = "Ширина кадров стыка";
-        _bridgeFields = Stack(Text.Plain(_bridge.AccessibleName), _bridge);
+        _bridgeFields = Stack(new Text(_bridge.AccessibleName), _bridge);
         return Stack(_joinTiming, _joinSummary, Row(_editJoin, _saveJoin, _cancelJoin), comparison, _bridgeFields)
             .Configure(stack => stack.IsVisible = false);
     }
@@ -300,8 +303,8 @@ internal sealed partial class StoryboardWorkspace
             _surface = new(_image) { Height = 122, IsVisible = false };
             _placeholder = Note($"Кадр · {side}");
             _placeholder.Height = 122;
-            AddNote = Button.Simple(side == "Выход" ? "Замечание к выходу" : "Замечание ко входу").WithRole(SceneView.CommandRole);
-            _stateFields = Stack(Text.Plain(State.AccessibleName), State);
+            AddNote = new Button(side == "Выход" ? "Замечание к выходу" : "Замечание ко входу").WithRole(SceneView.CommandRole);
+            _stateFields = Stack(new Text(State.AccessibleName), State);
             Content = Stack(_heading, _planTitle, _surface, _placeholder, _caption, _sample, _references, _stateFields, AddNote);
         }
 

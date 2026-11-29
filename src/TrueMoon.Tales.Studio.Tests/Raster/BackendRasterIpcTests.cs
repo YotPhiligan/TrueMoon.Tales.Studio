@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using TrueMoon;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Input;
 using TrueMoon.Dependencies;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Media;
@@ -42,7 +43,7 @@ public sealed class BackendRasterIpcTests
             Assert.Equal(Environment.ProcessId, identity.ParentProcessId);
             child = Process.GetProcessById(identity.ProcessId);
             var model = app.Services.Resolve<SceneViewModel>()!;
-            var view = app.Services.Resolve<IFactory<SceneView>>()!.Create()!;
+            var view = Assert.IsType<SceneView>(app.Services.Resolve<IFactory<ISceneView>>()!.Create()!);
             host = new(view, conflict ? "backend-conflict" : "backend-save", 1280, 820, scale);
             host.PumpUntil(() => model.Loaded || model.HasError);
             Assert.True(model.Loaded, model.Status);

@@ -1,5 +1,8 @@
 using System.Globalization;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Styling;
 using TrueMoon.Tales.Studio.Models;
 
 namespace TrueMoon.Tales.Studio.Presentation.Scene;
@@ -18,7 +21,7 @@ internal sealed class MontageTools : ContentControl
     internal MontageTools(SceneViewModel model, Action refresh)
     {
         _model = model;
-        Button Command(string name, Action execute) => Button.Simple(name).WithRole(SceneView.CommandRole)
+        Button Command(string name, Action execute) => new Button(name).WithRole(SceneView.CommandRole)
             .OnClick(() => { execute(); refresh(); });
         _split = Command("Разрезать по курсору", model.SplitMontageAtCursor);
         _remove = Command("Удалить клип…", () =>
@@ -40,11 +43,11 @@ internal sealed class MontageTools : ContentControl
             else model.Explain("Укажите длительности перехода в кадрах.");
         });
         _removeJoin = Command("Убрать переход", () => model.SetBlackJoin(0, 0, 0));
-        _joinFields = Stack(Text.Plain("Переход к следующему клипу").WithRole(SceneView.CaptionRole), _joinInfo,
+        _joinFields = Stack(new Text("Переход к следующему клипу").WithRole(SceneView.CaptionRole), _joinInfo,
             Field(_fadeOut), Field(_pause), Field(_fadeIn), _saveJoin, _removeJoin);
         _clipFields = Stack(Field(_start), _move, _split, _remove, _joinFields);
-        SetContent(Stack(Text.Plain("Операции монтажа").WithRole(SceneView.CaptionRole),
-            HStack.Create().Configure(row => row.Spacing = 8).WithChildren(_undo, _redo), _clipFields));
+        SetContent(Stack(new Text("Операции монтажа").WithRole(SceneView.CaptionRole),
+            new HStack().Configure(row => row.Spacing = 8).WithChildren(_undo, _redo), _clipFields));
     }
 
     internal bool CancelDelete()
@@ -85,6 +88,6 @@ internal sealed class MontageTools : ContentControl
     private static string Format(int value) => value.ToString(CultureInfo.InvariantCulture);
     private static bool TryRead(TextBox input, out int value) =>
         int.TryParse(input.Value.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out value);
-    private static Element Field(TextBox input) => Stack(Text.Plain(input.AccessibleName).WithRole(SceneView.MutedRole), input);
-    private static VStack Stack(params Element[] children) => VStack.Create().WithRole(SceneView.StackRole).WithChildren(children);
+    private static Element Field(TextBox input) => Stack(new Text(input.AccessibleName).WithRole(SceneView.MutedRole), input);
+    private static VStack Stack(params Element[] children) => new VStack().WithRole(SceneView.StackRole).WithChildren(children);
 }

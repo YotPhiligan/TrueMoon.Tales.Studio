@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using SkiaSharp;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Input;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Dependencies;
 using TrueMoon.Tales.Studio.Backend;
@@ -252,7 +253,7 @@ public sealed class BackendPlaybackRasterTests
     }
 
     private static RasterWindow<SceneView> Host(BackendPlaybackFixture fixture, string scenario, float scale = 1) =>
-        new(fixture.App.Services.Resolve<IFactory<SceneView>>()!.Create()!, scenario, 1280, 820, scale);
+        new(Assert.IsType<SceneView>(fixture.App.Services.Resolve<IFactory<ISceneView>>()!.Create()!), scenario, 1280, 820, scale);
 
     private static void Ready(RasterWindow<SceneView> host, SceneViewModel model)
     {

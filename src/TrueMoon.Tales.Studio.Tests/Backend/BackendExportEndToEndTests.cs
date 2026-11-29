@@ -8,6 +8,10 @@ using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using TrueMoon;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Styling;
 using TrueMoon.Dependencies;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Backend.Export;
@@ -3536,7 +3540,7 @@ public sealed class BackendExportEndToEndTests
     }
 
     private static RasterWindow<SceneView> Workspace(ExportSession session) =>
-        new(session.App.Services.Resolve<IFactory<SceneView>>()!.Create()!, "workspace-export", 1280, 820);
+        new(Assert.IsType<SceneView>(session.App.Services.Resolve<IFactory<ISceneView>>()!.Create()!), "workspace-export", 1280, 820);
 
     private static Button ButtonIn(Element root, string label) =>
         Assert.Single(RasterWindow<SceneView>.Walk(root).OfType<Button>(), button => button.Value == label);

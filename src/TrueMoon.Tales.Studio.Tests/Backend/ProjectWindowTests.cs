@@ -1,6 +1,7 @@
 using TrueMoon;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Input;
 using TrueMoon.Cobalt;
 using TrueMoon.Dependencies;
 using TrueMoon.Tales.Studio.Backend;
@@ -23,7 +24,7 @@ public sealed class ProjectWindowTests
             .UseProjectBackend(fixture.Options, false).UseProjectWindow()
             .Services(r => r.Singleton<IBackendProjectReader>(_ => reader))).Build();
         Assert.IsType<CobaltServiceResolver>(app.Services);
-        using var window = app.Services.Resolve<IFactory<ProjectPreviewView>>()!.Create()!;
+        using var window = Assert.IsType<ProjectPreviewView>(app.Services.Resolve<IFactory<IProjectPreviewView>>()!.Create()!);
         using var session = new UiSession(window, new HeadlessSurface(), new(1000, 720));
         window.AdvanceFrame(TimeSpan.Zero, session);
         session.Update();

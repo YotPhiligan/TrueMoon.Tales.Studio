@@ -1,5 +1,8 @@
 using System.Globalization;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Styling;
 using TrueMoon.Tales.Studio.Backend;
 
 namespace TrueMoon.Tales.Studio.Presentation.Scenario;
@@ -64,14 +67,14 @@ internal sealed partial class ScenarioWorkspace
                         "take_draft" => ($"Черновик при сборке · {row.Before}", $"Текущая ссылка · {row.After}"),
                         _ => ($"Было · {row.Before}", $"Сейчас · {row.After}")
                     };
-                    lines.Add(Text.Plain(before));
-                    lines.Add(Text.Plain(after));
+                    lines.Add(new Text(before));
+                    lines.Add(new Text(after));
                     if (CanOpen(row))
                         lines.Add(ButtonFor(row.TakeId is not null ? "К дублю" : row.ActionId is not null ? "К действию" : "К сцене",
                             () => OpenDependency(row)));
                     _dependencyRows.Add(lines);
                 }
-                if (!report.ExportSearchComplete) _dependencyRows.Add(Text.Plain("Список прежних MP4 неполный."));
+                if (!report.ExportSearchComplete) _dependencyRows.Add(new Text("Список прежних MP4 неполный."));
                 Show("");
             };
         });

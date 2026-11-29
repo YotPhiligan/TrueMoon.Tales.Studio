@@ -1,5 +1,5 @@
 using System.Net;
-using TrueMoon.Argentis;
+using TrueMoon.Argentis.Styling;
 using TrueMoon.Cobalt;
 using TrueMoon.Tales.Studio.Configuration;
 using TrueMoon.Tales.Studio.Infrastructure;
@@ -31,11 +31,11 @@ public sealed class StudioServicesTests
         Assert.Same(resolver.Resolve<IViewStyle<SceneView>>(), resolver.Resolve<IViewStyle<SceneView>>());
         Assert.IsType<StudioTitleBarStyle>(resolver.Resolve<IViewStyle<StudioTitleBar>>());
         Assert.Same(resolver.Resolve<IViewStyle<StudioTitleBar>>(), resolver.Resolve<IViewStyle<StudioTitleBar>>());
-        Assert.IsType<SceneViewFactory>(resolver.Resolve<IFactory<SceneView>>());
-        Assert.Same(resolver.Resolve<IFactory<SceneView>>(), resolver.Resolve<IFactory<SceneView>>());
-        Assert.IsType<StudioTitleBarFactory>(resolver.Resolve<IFactory<StudioTitleBar, StudioTitleBarArguments>>());
-        Assert.Same(resolver.Resolve<IFactory<StudioTitleBar, StudioTitleBarArguments>>(),
-            resolver.Resolve<IFactory<StudioTitleBar, StudioTitleBarArguments>>());
+        Assert.IsType<SceneViewFactory>(resolver.Resolve<IFactory<ISceneView>>());
+        Assert.Same(resolver.Resolve<IFactory<ISceneView>>(), resolver.Resolve<IFactory<ISceneView>>());
+        Assert.IsType<StudioTitleBarFactory>(resolver.Resolve<IFactory<IStudioTitleBar, StudioTitleBarArguments>>());
+        Assert.Same(resolver.Resolve<IFactory<IStudioTitleBar, StudioTitleBarArguments>>(),
+            resolver.Resolve<IFactory<IStudioTitleBar, StudioTitleBarArguments>>());
 
         await app.StartAsync();
         await app.StopAsync();
@@ -48,13 +48,13 @@ public sealed class StudioServicesTests
         using var app = CreateApp(handler);
         var resolver = Assert.IsType<CobaltServiceResolver>(app.Services);
         var model = resolver.Resolve<SceneViewModel>();
-        var factory = resolver.Resolve<IFactory<SceneView>>();
+        var factory = resolver.Resolve<IFactory<ISceneView>>();
 
         using (var first = Assert.IsType<SceneView>(factory.Create()))
         using (var second = Assert.IsType<SceneView>(factory.Create()))
         {
-            using var firstHeader = first.CreateTitleBar(() => { });
-            using var secondHeader = second.CreateTitleBar(() => { });
+            using var firstHeader = Assert.IsType<StudioTitleBar>(first.CreateTitleBar(() => { }));
+            using var secondHeader = Assert.IsType<StudioTitleBar>(second.CreateTitleBar(() => { }));
             Assert.NotSame(first, second);
             Assert.NotSame(firstHeader, secondHeader);
             Assert.Same(model, first.DataContext);

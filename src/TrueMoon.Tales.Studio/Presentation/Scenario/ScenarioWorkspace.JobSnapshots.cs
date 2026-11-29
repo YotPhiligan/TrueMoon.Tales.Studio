@@ -1,4 +1,6 @@
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Layout;
 using TrueMoon.Tales.Studio.Backend;
 
 namespace TrueMoon.Tales.Studio.Presentation.Scenario;
@@ -27,8 +29,8 @@ internal sealed partial class ScenarioWorkspace
             return () =>
             {
                 var (before, after) = comparison;
-                _comparedJobs.Add(Text.Plain(before.PromptSha256 == after.PromptSha256 ? "Промпты совпадают по SHA" : "Промпты различаются"));
-                _comparedJobs.Add(Text.Plain(DescribeMotion(before.Motion, after.Motion)));
+                _comparedJobs.Add(new Text(before.PromptSha256 == after.PromptSha256 ? "Промпты совпадают по SHA" : "Промпты различаются"));
+                _comparedJobs.Add(new Text(DescribeMotion(before.Motion, after.Motion)));
                 var prompts = new SplitView { Orientation = SplitOrientation.Horizontal };
                 prompts.Divider.AccessibleName = "Ширина промптов в сравнении";
                 prompts.FirstPane.SetContent(PromptField(before, "А"));
@@ -59,18 +61,18 @@ internal sealed partial class ScenarioWorkspace
 
     private void ShowJob(SavedJobSnapshot snapshot, string side)
     {
-        var rows = Stack(Caption($"Задание {side} · ревизия {snapshot.Revision}"), Text.Plain(snapshot.Id),
-            Text.Plain(snapshot.Motion switch
+        var rows = Stack(Caption($"Задание {side} · ревизия {snapshot.Revision}"), new Text(snapshot.Id),
+            new Text(snapshot.Motion switch
             {
                 { Kind: "video_1" } motion => $"Video 1 · дубль {motion.TakeId}",
                 { Kind: "motion_context" } motion => $"Motion Context · продолжение дубля {motion.TakeId}",
                 _ => "Без опоры движения"
             }));
         if (snapshot.Motion is { } input)
-            rows.Add(Text.Plain(input.Sha256 is null ? "SHA опоры не записан" : $"SHA опоры · {input.Sha256}"));
+            rows.Add(new Text(input.Sha256 is null ? "SHA опоры не записан" : $"SHA опоры · {input.Sha256}"));
         if (snapshot.TransferForm?.Predecessor is { } predecessor)
-            rows.Add(Text.Plain($"Подготовлено по заданию {predecessor.Id}"));
-        rows.Add(Text.Plain($"SHA промпта · {snapshot.PromptSha256}"));
+            rows.Add(new Text($"Подготовлено по заданию {predecessor.Id}"));
+        rows.Add(new Text($"SHA промпта · {snapshot.PromptSha256}"));
         if (snapshot.TransferForm is { } template && snapshot.TransferRequestSha256 is { } sha &&
             _baseline!.Project.Sources.FirstOrDefault(row => row.Id == template.SourceId) is { } source &&
             source.Takes.Any(IsTransferDraft))

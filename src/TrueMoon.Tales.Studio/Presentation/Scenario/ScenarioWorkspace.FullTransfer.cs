@@ -1,5 +1,7 @@
 using System.Globalization;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Layout;
 using TrueMoon.Tales.Studio.Backend;
 using TrueMoon.Tales.Studio.Contracts.Projects;
 
@@ -97,8 +99,8 @@ internal sealed partial class ScenarioWorkspace
         prompt.Height = 200;
         var rows = Stack();
         var images = new List<(Element Row, TextBox Reference, TextBox Role)>();
-        var add = Button.Simple("Добавить Picture");
-        var remove = Button.Simple("Убрать последний Picture");
+        var add = new Button("Добавить Picture");
+        var remove = new Button("Убрать последний Picture");
         add.OnClick(() => AddImage("", ""));
         remove.OnClick(() =>
         {
@@ -125,11 +127,11 @@ internal sealed partial class ScenarioWorkspace
             Number(guide, "номер Picture для Guide 0"), role.Value, notes.Text, predecessor);
         _commit.Value = "Подготовить";
         Element motion = draftId is null
-            ? Text.Plain($"Черновик (Video 1) · {BackendScenarioEdit.TakeDisplayName(take!)}")
-            : Stack(Text.Plain($"На основе {predecessor!.Id}"), Field(draftId), Stack(source.Takes.Where(IsTransferDraft)
+            ? new Text($"Черновик (Video 1) · {BackendScenarioEdit.TakeDisplayName(take!)}")
+            : Stack(new Text($"На основе {predecessor!.Id}"), Field(draftId), Stack(source.Takes.Where(IsTransferDraft)
                 .Select(candidate => ButtonFor($"Video 1 · {BackendScenarioEdit.TakeDisplayName(candidate)}", () => draftId.Value = candidate.Id))
                 .Cast<Element>().ToArray()));
-        ShowForm(BackendTakePairs.GenerationFromDraftLabel, [motion, Text.Plain("1280×736 · 24 кадр/с · длина черновика · без очереди"),
+        ShowForm(BackendTakePairs.GenerationFromDraftLabel, [motion, new Text("1280×736 · 24 кадр/с · длина черновика · без очереди"),
             Field(seed), Field(guide), Field(role), Field(notes), Field(prompt), rows, Row(add, remove)]);
 
         string DraftId()

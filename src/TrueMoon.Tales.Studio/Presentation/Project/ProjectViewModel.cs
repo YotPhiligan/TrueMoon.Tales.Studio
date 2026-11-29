@@ -1,17 +1,30 @@
+using TrueMoon.Argentis.Bindings;
 using TrueMoon.Tales.Studio.Backend;
 
 namespace TrueMoon.Tales.Studio.Presentation.Project;
 
-internal sealed class ProjectViewModel(IBackendProjectReader connection, string? initialFingerprint = null, Action<string?>? initialOpen = null) : IDisposable
+internal interface IProjectViewModel : IViewModel
+{
+    OpenedBackendProject? Opened { get; }
+    string Status { get; }
+    bool Loading { get; }
+    bool Failed { get; }
+    void Reload();
+    bool Poll();
+}
+
+internal sealed class ProjectViewModel(IBackendProjectReader connection, string? initialFingerprint = null, Action<string?>? initialOpen = null)
+    : ViewModel, IProjectViewModel, IDisposable
 {
     private readonly CancellationTokenSource _closing = new();
     private Task<OpenedBackendProject>? _pending;
-    internal OpenedBackendProject? Opened { get; private set; }
-    internal string Status { get; private set; } = "Открытие проекта…";
-    internal bool Loading => _pending is not null;
-    internal bool Failed { get; private set; }
+    private string _status = "Открытие проекта…";
+    public OpenedBackendProject? Opened { get; private set; }
+    public string Status { get => _status; private set => SetProperty(ref _status, value); }
+    public bool Loading => _pending is not null;
+    public bool Failed { get; private set; }
 
-    internal void Reload()
+    public void Reload()
     {
         if (Loading || _closing.IsCancellationRequested) return;
         Failed = false;
@@ -19,7 +32,7 @@ internal sealed class ProjectViewModel(IBackendProjectReader connection, string?
         _pending = connection.OpenAsync(_closing.Token);
     }
 
-    internal bool Poll()
+    public bool Poll()
     {
         if (_pending is not { IsCompleted: true } pending) return false;
         _pending = null;
